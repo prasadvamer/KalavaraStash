@@ -22,5 +22,3 @@ services:
           action: rebuild
         - path: ./Gemfile.lock
           action: rebuild
-        - path: ./.env
-          action: restart
