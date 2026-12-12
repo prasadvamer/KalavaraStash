@@ -48,8 +48,6 @@ module KalavaraStash
     # Ids of the people with this name. Two people can have the same first name.
     def ids_named(text) = known_ids.select { |id| name(id).downcase == text.downcase }
 
-    private
-
     def known_ids = @allowed_ids | @first_names.keys
   end
 end

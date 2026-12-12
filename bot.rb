@@ -67,6 +67,8 @@ handler = KalavaraStash::MessageHandler.new(
   logger: logger
 )
 
+handler.publish_commands
+
 # Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
 webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")
 

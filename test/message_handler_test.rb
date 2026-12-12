@@ -22,6 +22,8 @@ module KalavaraStash
 
       def edit_message_text(**message) = @edited << message
       def answer_callback_query(**) = true
+      def set_my_commands(commands:) = @commands = commands
+      attr_reader :commands
       def send_message(**message) = @sent << message
       def send_chat_action(**) = nil
       def last_text = @sent.last[:text]
@@ -46,9 +48,9 @@ module KalavaraStash
       def find(page_id) = @items.find { |item| item.id.delete("-") == page_id && !@trashed.include?(page_id) }
       def trash(page_id) = @trashed << page_id
       def all(user_id: nil) = answer(:all, user_id)
-      def latest(user_id: nil) = answer(:latest, user_id)
-      def in_category(*names, user_id: nil) = answer(:in_category, *names, user_id)
-      def search(word, user_id: nil) = answer(:search, word, user_id)
+      def latest(user_id: nil, **) = answer(:latest, user_id)
+      def in_category(*names, user_id: nil, **) = answer(:in_category, *names.compact, user_id)
+      def search(word, user_id: nil, **) = answer(:search, word, user_id)
 
       private
 
@@ -94,7 +96,7 @@ module KalavaraStash
     def incoming(text, from: OWNER, **extra)
       user = { id: from, is_bot: false, first_name: "Test" }
       Telegram::Bot::Types::Message.new(
-        { message_id: 1, date: 0, chat: { id: 10, type: "private" }, from: user, text: text, **extra }
+        { message_id: 1, date: 0, chat: { id: from, type: "private" }, from: user, text: text, **extra }
       )
     end
 
@@ -218,10 +220,10 @@ module KalavaraStash
       assert_equal "Reloaded: 1 categories.", @api.last_text
     end
 
-    def press(data, from: OWNER)
+    def press(data, from: OWNER, text: "Delete?")
       @handler.handle(Telegram::Bot::Types::CallbackQuery.new(
                         id: "1", chat_instance: "1", data: data, from: { id: from, is_bot: false, first_name: "Test" },
-                        message: { message_id: 7, date: 0, chat: { id: 10, type: "private" }, text: "Delete?" }
+                        message: { message_id: 7, date: 0, chat: { id: from, type: "private" }, text: text }
                       ))
     end
 
@@ -291,11 +293,151 @@ module KalavaraStash
     def test_lists_have_buttons_only_for_own_links
       @store.items = [item("A", FRIEND), item("B", OWNER), item("C", OWNER)]
       @handler.handle(incoming("/recent"))
-      assert_equal [["🗑 2", "🗑 3"]], @api.sent.last.dig(:reply_markup, :inline_keyboard).map { |row| row.map { |b| b[:text] } }
+      assert_equal ["🗑 2", "🗑 3"], inline_labels.grep(/🗑/)
 
       @store.items = [item("A", FRIEND)]
       @handler.handle(incoming("/recent"))
-      refute @api.sent.last.key?(:reply_markup)
+      assert_empty inline_labels.grep(/🗑/)
+    end
+
+    # --- Buttons instead of commands ---
+
+    def inline_labels = @api.sent.last.dig(:reply_markup, :inline_keyboard).flatten.map { |button| button[:text] }
+
+    def bottom_labels = @api.sent.last.dig(:reply_markup, :keyboard)&.map { |row| row.map { |button| button[:text] } }
+
+    def say(text, **options) = @handler.handle(incoming(text, **options))
+
+    def test_bottom_keyboard
+      say("/start")
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All", "○ 👤 Mine", "❓ Help"]], bottom_labels
+      markup = @api.sent.last[:reply_markup]
+      assert markup[:resize_keyboard] && markup[:is_persistent]
+      say("/start", from: STRANGER)
+      assert_nil bottom_labels
+    end
+
+    def test_mine_is_remembered_per_user
+      say("○ 👤 Mine")
+      say("🕒 Recent")
+      assert_equal [:latest, OWNER], @store.calls.last
+      say("/recent all") # a typed word wins for one command
+      assert_equal [:latest, nil], @store.calls.last
+      say("🗂 Categories")
+      assert_equal [:all, OWNER], @store.calls.last
+      say("🕒 Recent", from: FRIEND)
+      assert_equal [:latest, nil], @store.calls.last
+
+      say("○ 👥 All")
+      say("🕒 Recent")
+      assert_equal [:latest, nil], @store.calls.last
+    end
+
+    # The answer must always fit the text that the user sees in the chat.
+    def test_every_label_sets_what_it_says
+      mine = ["○ 👤 Mine", "● 👤 Mine", "👤 Mine", "👤 Show mine"]
+      all = ["○ 👥 All", "● 👥 All", "👥 All", "👥 Show all"]
+      mine.zip(all).each do |mine_label, all_label|
+        say(mine_label)
+        assert_equal "👤 Now showing only your links.", @api.last_text
+        assert_equal ["○ 👥 All", "● 👤 Mine", "❓ Help"], bottom_labels[1]
+        say(mine_label) # it does not switch back
+        assert_equal "👤 Already showing only your links.", @api.last_text
+        assert_equal ["○ 👥 All", "● 👤 Mine", "❓ Help"], bottom_labels[1]
+
+        say(all_label)
+        assert_equal "👥 Now showing everyone's links.", @api.last_text
+        assert_equal ["● 👥 All", "○ 👤 Mine", "❓ Help"], bottom_labels[1]
+        say(all_label)
+        assert_equal "👥 Already showing everyone's links.", @api.last_text
+        assert_equal ["● 👥 All", "○ 👤 Mine", "❓ Help"], bottom_labels[1]
+      end
+    end
+
+    def test_help_button
+      say("❓ Help")
+      assert_equal MessageHandler::HELP.strip, @api.last_text.strip
+    end
+
+    def test_strangers_cannot_use_the_buttons
+      say("🕒 Recent", from: STRANGER)
+      press("new:0:0", from: STRANGER)
+      assert_equal ["Sorry, KalavaraStash is a private bot."], @api.sent.map { |message| message[:text] }
+      assert_empty @store.calls
+    end
+
+    def test_search_asks_for_the_word
+      say("🔍 Search")
+      assert_equal "What should I search for?", @api.last_text
+      say("gold mine") # not a command, so "mine" is a normal word here
+      assert_equal [:search, "gold mine", nil], @store.calls.last
+      say("hello") # only one message is the answer
+      assert_includes @api.last_text, "Send me a link to save."
+    end
+
+    def test_a_link_cancels_the_search
+      say("🔍 Search")
+      say("https://example.com/a")
+      assert_equal 1, @store.saved.size
+      say("hello")
+      assert_empty @store.calls
+    end
+
+    def test_commands_and_buttons_cancel_the_search
+      ["/who", "❓ Help"].each do |other|
+        say("🔍 Search")
+        say(other)
+        say("hello")
+      end
+      assert_empty @store.calls
+    end
+
+    def test_search_comes_before_an_open_question
+      say("https://www.instagram.com/reel/ABC/")
+      assert bottom_labels # the question keeps the buttons visible
+      say("/search @Prasad")
+      say("pasta")
+      assert_equal [:search, "pasta", OWNER], @store.calls.last
+      say("appam recipe") # still the answer about the link
+      assert_equal "appam recipe", @store.saved.first[:note]
+    end
+
+    def test_tapping_through_replaces_the_message
+      @store.items = [item("Payasam", OWNER)]
+      say("🗂 Categories")
+      assert_equal ["Recipes (1)"], inline_labels
+      press(button_data(@api.sent.last).first)
+      data = button_data(@api.edited.last)
+      press(data[1])
+      assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
+      assert_includes @api.edited.last[:text], "1. Payasam — Prasad"
+      assert_equal 1, @api.sent.size
+    end
+
+    def test_old_menu
+      press("subs:00000000:0:0")
+      assert_equal MessageHandler::OLD_MENU, @api.last_text
+    end
+
+    def test_pressing_the_selected_person_does_nothing
+      press("none")
+      assert_empty @api.sent + @api.edited
+    end
+
+    def test_list_without_a_category_shows_the_buttons
+      say("/list")
+      assert_equal ["Recipes (1)"], inline_labels
+    end
+
+    def test_command_menu
+      @handler.publish_commands
+      names = @api.commands.map { |command| command[:command] }
+      assert_equal %w[ai categories delete help list myid recent refresh search start who], names.sort
+      assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
+      names.each do |name| # the bot knows all of them
+        say("/#{name}")
+        refute_includes @api.last_text, "I don't know that command"
+      end
     end
 
     def test_button_data_fits_the_limit_of_telegram

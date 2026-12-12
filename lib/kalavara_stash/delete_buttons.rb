@@ -14,10 +14,9 @@ module KalavaraStash
       { inline_keyboard: [[button("🗑 Delete", "ask", page_id)]] }
     end
 
-    # "🗑 1", "🗑 3": numbers => page ids. Returns nil when there is nothing to delete.
-    def for_list(page_ids)
-      buttons = page_ids.map { |number, page_id| button("🗑 #{number}", "ask", page_id) }
-      { inline_keyboard: buttons.each_slice(5).to_a } if buttons.any?
+    # Rows of "🗑 1", "🗑 3". page_ids: { number in the list => page id }
+    def rows_for_list(page_ids)
+      page_ids.map { |number, page_id| button("🗑 #{number}", "ask", page_id) }.each_slice(5).to_a
     end
 
     def confirm(page_id)

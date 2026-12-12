@@ -7,6 +7,8 @@ module KalavaraStash
     # Used when the AI could not classify a link. The AI never sees this category.
     UNSORTED = "Unsorted".freeze
     TO_REVIEW = "To Review".freeze
+    # Shown for links without a sub-category.
+    NONE = "(none)".freeze
 
     def self.from_items(items) = new(pairs(items))
 
@@ -26,13 +28,13 @@ module KalavaraStash
       return if category.to_s.empty?
 
       subs = (@tree[category] ||= {})
-      subcategory = "(none)" if subcategory.to_s.empty?
+      subcategory = NONE if subcategory.to_s.empty?
       subs[subcategory] = subs.fetch(subcategory, 0) + 1
     end
 
     # A deleted link. A (sub-)category without links disappears.
     def remove(category, subcategory)
-      subcategory = "(none)" if subcategory.to_s.empty?
+      subcategory = NONE if subcategory.to_s.empty?
       subs = @tree[category]
       return unless subs&.key?(subcategory)
 
@@ -52,7 +54,7 @@ module KalavaraStash
 
     # What the AI gets to see: { "Recipes" => ["Desserts", "Soups"] }
     def for_ai
-      to_h.except(UNSORTED).transform_values { |subs| subs.keys - ["(none)"] }
+      to_h.except(UNSORTED).transform_values { |subs| subs.keys - [NONE] }
     end
 
     # Finds an existing category, ignoring small spelling differences

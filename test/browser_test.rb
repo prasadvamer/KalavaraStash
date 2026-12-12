@@ -1,0 +1,140 @@
+require_relative "test_helper"
+require_relative "../lib/kalavara_stash/browser"
+require_relative "../lib/kalavara_stash/notion_store"
+require_relative "../lib/kalavara_stash/users"
+
+module KalavaraStash
+  class BrowserTest < Minitest::Test
+    ME = 111
+    FRIEND = 222
+
+    # Answers from a list of items, with the same rules as NotionStore.
+    class ListStore
+      attr_accessor :items
+
+      def all(user_id: nil) = @items.select { |item| user_id.nil? || item.saved_by_id == user_id }
+      def latest(user_id: nil, offset: 0, limit: 10) = all(user_id: user_id).drop(offset).first(limit)
+      def search(word, user_id: nil, **page) = pick(user_id, **page) { |item| item.title.include?(word) }
+
+      def in_category(category, subcategory = nil, user_id: nil, **page)
+        pick(user_id, **page) { |i| i.category == category && (subcategory.nil? || i.subcategory == subcategory) }
+      end
+
+      private
+
+      def pick(user_id, offset:, limit:, &) = all(user_id: user_id).select(&).drop(offset).first(limit)
+    end
+
+    def setup
+      @store = ListStore.new
+      @store.items = [item("Payasam", "Recipes", "Desserts", ME), item("Sambar", "Recipes", "Curries", FRIEND),
+                      item("Munnar", "Travel", "Kerala", FRIEND)]
+      @users = Users.new(allowed_ids: [ME, FRIEND], names: { ME => "Prasad", FRIEND => "Vamer" })
+      @browser = new_browser
+    end
+
+    def new_browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users)
+
+    def item(title, category, subcategory, user_id)
+      NotionStore::Item.new(id: "0123abcd-0123-abcd-0123-abcd0123abcd", title: title, url: "https://example.com",
+                            category: category, subcategory: subcategory, saved_by_id: user_id)
+    end
+
+    def labels(view) = view.rows.map { |row| row.map { |button| button[:text] } }
+
+    # Presses the button with this label.
+    def tap(view, label, browser: @browser)
+      button = view.rows.flatten.find { |candidate| candidate[:text] == label } or flunk "No button #{label}"
+      assert_operator button[:callback_data].bytesize, :<=, 64
+      browser.open(button[:callback_data], viewer: ME, text: view.text)
+    end
+
+    def test_from_categories_to_links_and_back
+      view = @browser.categories(user_id: nil, viewer: ME)
+      assert_equal "Categories (everyone)\nTap one to open it.", view.text
+      assert_equal [["Recipes (2)", "Travel (1)"]], labels(view)
+
+      view = tap(view, "Recipes (2)")
+      assert_equal [["All in Recipes (2)"], ["Curries (1)", "Desserts (1)"], ["⬅ Categories"]], labels(view)
+
+      links = tap(view, "Desserts (1)")
+      assert_equal "Recipes > Desserts (everyone)\n\n1. Payasam — Prasad\nRecipes > Desserts\nhttps://example.com", links.text
+      assert_equal [["✓ 👥 All", "Prasad", "Vamer"], ["🗑 1"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
+
+      assert_includes tap(view, "All in Recipes (2)").text, "2. Sambar — Vamer"
+      assert_equal view, tap(links, "⬅ Recipes")
+      assert_includes tap(links, "⬅ Categories").text, "Categories (everyone)"
+    end
+
+    def test_buttons_work_after_a_restart
+      view = @browser.categories(user_id: nil, viewer: ME)
+      assert_includes tap(view, "Travel (1)", browser: new_browser).text, "Travel (everyone)"
+    end
+
+    def test_person_buttons
+      view = @browser.links("Recipes", user_id: nil, viewer: ME)
+      friend = tap(view, "Vamer")
+      assert_equal "Recipes (only Vamer)", friend.text.lines.first.chomp
+      refute_includes friend.text, "Payasam"
+      assert_equal ["👥 All", "Prasad", "✓ Vamer"], labels(friend).first
+      refute_includes labels(friend).flatten, "🗑 1" # not my link
+      assert_equal "Recipes (only mine)", tap(friend, "Prasad").text.lines.first.chomp
+      assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of Vamer
+    end
+
+    def test_no_person_buttons_for_a_single_user
+      @users = Users.new(allowed_ids: [ME])
+      refute_includes labels(new_browser.recent(user_id: nil, viewer: ME)).flatten, "👥 All"
+    end
+
+    def test_pages_of_links
+      @store.items = (1..21).map { |number| item("Link #{number}", "Recipes", "Desserts", ME) }
+      first = new_browser.recent(user_id: nil, viewer: ME)
+      assert_includes labels(first), ["Next ▶"]
+      refute_includes first.text, "Link 11"
+
+      second = tap(first, "Next ▶")
+      assert_equal "Latest links (everyone), page 2", second.text.lines.first.chomp
+      assert_includes second.text, "11. Link 11 — Prasad"
+      assert_includes labels(second), ["◀ Back", "Next ▶"]
+      assert_includes labels(second).flatten, "🗑 20"
+
+      third = tap(second, "Next ▶")
+      assert_includes labels(third), ["◀ Back"]
+      assert_equal first, tap(second, "◀ Back")
+    end
+
+    def test_pages_of_categories
+      @store.items = (10..21).map { |number| item("Link", "Category #{number}", "Sub", ME) }
+      @browser = new_browser
+      first = @browser.categories(user_id: nil, viewer: ME)
+      assert_equal 10, labels(first).flatten.grep(/Category/).size
+      assert_equal [["Category 20 (1)", "Category 21 (1)"], ["◀ Back"]], labels(tap(first, "Next ▶"))
+    end
+
+    def test_search_keeps_the_word
+      word = 'say "hi" (now)'
+      @store.items = (1..11).map { |number| item("#{word} #{number}", "Recipes", "Desserts", FRIEND) }
+      view = tap(@browser.search(word, user_id: nil, viewer: ME), "Next ▶")
+      assert_includes view.text, "#{word} 11"
+      view = tap(view, "Prasad")
+      assert_equal "Results for \"#{word}\" (only mine): nothing found.", view.text
+      assert_includes tap(view, "Vamer").text, "#{word} 1"
+    end
+
+    def test_old_buttons
+      gone = "list:#{'0' * 8}:-:0:0"
+      [gone, "subs:#{'0' * 8}:0:0", "find:0:0", "something else", "", nil].each do |data|
+        assert_nil @browser.open(data, viewer: ME, text: nil), data
+      end
+    end
+
+    def test_button_data_fits_with_long_names_and_ids
+      name = "മലയാളം പാചകം " * 7
+      id = 9_999_999_999_999_999
+      @store.items = Array.new(11) { item("Link", name, name, id) }
+      view = new_browser.links(name, name, user_id: id, viewer: id, page: 99)
+      view.rows.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 }
+    end
+  end
+end

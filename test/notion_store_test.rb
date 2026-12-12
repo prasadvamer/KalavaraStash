@@ -64,6 +64,19 @@ module KalavaraStash
       assert_equal FRIEND_FILTER, person
     end
 
+    def test_next_pages
+      @store.answers = [{ "results" => [page("Link 1")] * 100, "has_more" => true, "next_cursor" => "c1" },
+                        { "results" => [page("Link 2")] * 21, "has_more" => true, "next_cursor" => "c2" }]
+      assert_equal ["Link 2"] * 11, @store.search("x", offset: 110, limit: 11).map(&:title)
+      assert_equal [100, 21], @store.requests.map { |request| request[:body][:page_size] }
+      assert_equal "c1", last_body[:start_cursor]
+    end
+
+    def test_links_without_a_sub_category
+      @store.in_category("Food", Taxonomy::NONE)
+      assert_includes last_body[:filter][:and], { property: "Sub-category", select: { is_empty: true } }
+    end
+
     def test_all_reads_every_page
       @store.answers = [{ "results" => [page("A")], "has_more" => true, "next_cursor" => "next" },
                         { "results" => [page("B")], "has_more" => false }]

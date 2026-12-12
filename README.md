@@ -69,14 +69,36 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 - **Models:** each provider has a model setting, for example `GROQ_MODEL`. The default `openrouter/free` picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time.
 - **Limit reached:** the bot tells you and saves the link under `Unsorted > To Review`.
 
+## Buttons
+
+You do not need to remember any command. Send `/start` once, and these buttons stay at the bottom of the chat:
+
+```
+[ 🕒 Recent ]  [ 🗂 Categories ]  [ 🔍 Search ]
+[ ● 👥 All ]   [ ○ 👤 Mine ]      [ ❓ Help ]
+```
+
+- **🕒 Recent:** the latest links.
+- **🗂 Categories:** tap a category, then a sub-category, and you see its links.
+- **🔍 Search:** the bot asks for a word. Your next message is the search. If you send a link instead, the bot saves it as usual.
+- **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until the bot's next message.
+
+Under a list of links there are more buttons:
+
+- **👥 All** and the names: show the links of one person. They appear when more than one person uses the bot.
+- **🗑 1**, **🗑 2** ...: delete your own links, see [Deleting links](#deleting-links).
+- **◀ Back** and **Next ▶**: 10 links per page.
+
+The **☰ Menu** button of Telegram shows all commands with a short description.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `/categories` | All categories and sub-categories with counts |
-| `/list <Category> [Sub-category]` | Latest 10 links of a category, with the name of the person who saved each one |
-| `/recent` | Latest 10 links |
-| `/search <word>` | Searches titles, summaries, notes and addresses |
+| `/list <Category> [Sub-category]` | Links of a category, with the name of the person who saved each one. Without a category: the category buttons |
+| `/recent` | Latest links |
+| `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
@@ -84,14 +106,15 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
-`/categories`, `/list`, `/recent` and `/search` show the links of everyone. Add one of these words, anywhere after the command, to see less:
+`/categories`, `/list`, `/recent` and `/search` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for one command:
 
 | Word | Shows | Example |
 |---|---|---|
 | `mine` | Only your links | `/list Food mine`, `/categories mine` |
+| `all` | The links of everyone | `/recent all` |
 | `@Name` | Only the links of one person | `/recent @Vamer`, `/search pasta @Vamer` |
 
-Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine".
+Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine". Use the **🔍 Search** button for that.
 
 ### Deleting links
 
@@ -136,7 +159,9 @@ Use one place at a time: starting the bot locally with the same token removes th
 | `lib/kalavara_stash/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
 | `lib/kalavara_stash/categorizer/` | One file per AI; `base.rb` has the shared instructions and checks |
 | `lib/kalavara_stash/users.rb` | Knows who may use the bot and their names |
-| `lib/kalavara_stash/scope.rb` | Understands `mine` and `@Name` in commands |
+| `lib/kalavara_stash/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
+| `lib/kalavara_stash/bottom_keyboard.rb` | The buttons at the bottom of the chat |
+| `lib/kalavara_stash/browser.rb` | Builds the pages with categories and links, and their buttons |
 | `lib/kalavara_stash/delete_buttons.rb` | Builds and reads the delete buttons |
 | `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
 | `lib/kalavara_stash/notion_store.rb` | Saves to and reads from Notion |

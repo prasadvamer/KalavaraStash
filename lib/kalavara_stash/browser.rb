@@ -1,0 +1,185 @@
+require "digest"
+require_relative "delete_buttons"
+require_relative "taxonomy"
+
+module KalavaraStash
+  # Builds the pages that show categories and links, with the buttons under them.
+  #
+  # A button carries everything that is needed to build the next page, for example
+  # "list:1a2b3c4d:5e6f7a8b:222:1" = category, sub-category, user 222, second page.
+  # Telegram allows only 64 bytes, so we use a short code instead of a long category
+  # name. Nothing is kept in memory: old buttons still work after a restart.
+  #
+  # In all methods, user_id says whose links to show (nil = everyone), and viewer
+  # is the id of the user who looks at the page.
+  class Browser
+    # text and the rows of buttons below it
+    View = Struct.new(:text, :rows)
+
+    PAGE_SIZE = 10
+    NOTHING_SAVED = "Nothing saved yet. Send me a link!".freeze
+    BUTTON = /\A(cats|subs|list|new|find)((?::(?:\h{8}|-))*):(\d{1,20}):(\d{1,4})\z/
+    SEARCH_HEADING = /\AResults for "(.*)" \(/
+
+    def initialize(store:, taxonomy:, users:)
+      @store = store
+      @taxonomy = taxonomy
+      @users = users
+    end
+
+    # The page behind a button, or nil when the button is too old.
+    # text: the message above the button. The word of a search is only there.
+    def open(data, viewer:, text:)
+      kind, codes, user_id, page = data.to_s.match(BUTTON)&.captures
+      return unless kind
+
+      options = { user_id: (user_id.to_i unless user_id == "0"), viewer: viewer, page: page.to_i }
+      category_code, subcategory_code = codes.split(":").drop(1)
+      case kind
+      when "cats" then categories(**options)
+      when "new" then recent(**options)
+      when "find"
+        word = text.to_s[SEARCH_HEADING, 1]
+        search(word, **options) if word
+      else
+        category = name_for(category_code, @taxonomy.to_h.keys)
+        return unless category
+        return subcategories(category, **options) if kind == "subs"
+        return links(category, **options) if subcategory_code == "-"
+
+        subcategory = name_for(subcategory_code, @taxonomy.to_h[category].keys)
+        links(category, subcategory, **options) if subcategory
+      end
+    end
+
+    # --- Categories ---
+
+    # Everything as one text, for /categories.
+    def categories_text(user_id:, viewer:)
+      return NOTHING_SAVED if @taxonomy.empty?
+
+      tree = tree_of(user_id)
+      return "#{heading('Categories', user_id, viewer)}: nothing found." if tree.empty?
+
+      groups = tree.map do |category, subs|
+        ["#{category} (#{subs.values.sum})", *subs.map { |name, count| "  - #{name} (#{count})" }].join("\n")
+      end
+      [heading("Categories", user_id, viewer), *groups].join("\n\n")
+    end
+
+    def categories(user_id:, viewer:, page: 0)
+      return View.new(NOTHING_SAVED, []) if @taxonomy.empty?
+
+      buttons = tree_of(user_id).map do |category, subs|
+        button("#{category} (#{subs.values.sum})", "subs:#{code(category)}", user_id)
+      end
+      choices(heading("Categories", user_id, viewer), buttons, "cats", user_id, page)
+    end
+
+    def subcategories(category, user_id:, viewer:, page: 0)
+      subs = tree_of(user_id).fetch(category, {})
+      buttons = subs.map do |name, count|
+        button("#{name} (#{count})", "list:#{code(category)}:#{code(name)}", user_id)
+      end
+      all = [button("All in #{category} (#{subs.values.sum})", "list:#{code(category)}:-", user_id)]
+      view = choices(heading(category, user_id, viewer), buttons, "subs:#{code(category)}", user_id, page)
+      view.rows.unshift(all) if buttons.any?
+      view.rows << [back_to_categories(user_id)]
+      view
+    end
+
+    # --- Links ---
+
+    def recent(user_id:, viewer:, page: 0)
+      results("Latest links", "new", user_id, viewer, page) { |options| @store.latest(**options) }
+    end
+
+    def search(word, user_id:, viewer:, page: 0)
+      results("Results for \"#{word}\"", "find", user_id, viewer, page) { |options| @store.search(word, **options) }
+    end
+
+    def links(category, subcategory = nil, user_id:, viewer:, page: 0)
+      title = [category, subcategory].compact.join(" > ")
+      target = "list:#{code(category)}:#{subcategory ? code(subcategory) : '-'}"
+      view = results(title, target, user_id, viewer, page) do |options|
+        @store.in_category(category, subcategory, **options)
+      end
+      view.rows << [button("⬅ #{category}", "subs:#{code(category)}", user_id), back_to_categories(user_id)]
+      view
+    end
+
+    private
+
+    # A page of links. The block gets the options for the store.
+    def results(title, target, user_id, viewer, page)
+      # One more than we show, to know if there is a next page.
+      found = yield({ user_id: user_id, offset: page * PAGE_SIZE, limit: PAGE_SIZE + 1 })
+      items = found.first(PAGE_SIZE).each.with_index(page * PAGE_SIZE + 1).to_a
+
+      top = heading(title, user_id, viewer)
+      top += ", page #{page + 1}" if page.positive?
+      text = items.empty? ? "#{top}: nothing found." : [top, *items.map { |item, number| describe(item, number) }].join("\n\n")
+
+      # Delete buttons only for the links of the viewer.
+      own = items.select { |item, _number| item.saved_by_id == viewer }
+      rows = people(target, user_id) + DeleteButtons.rows_for_list(own.to_h { |item, number| [number, item.id] })
+      View.new(text, rows + pager(target, user_id, page, more: found.size > PAGE_SIZE))
+    end
+
+    def describe(item, number)
+      "#{number}. #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
+    end
+
+    # A page of buttons to choose from.
+    def choices(top, buttons, target, user_id, page)
+      return View.new("#{top}: nothing found.", []) if buttons.empty?
+
+      rows = buttons.drop(page * PAGE_SIZE).first(PAGE_SIZE).each_slice(2).to_a
+      View.new("#{top}\nTap one to open it.",
+               rows + pager(target, user_id, page, more: buttons.size > (page + 1) * PAGE_SIZE))
+    end
+
+    def heading(title, user_id, viewer)
+      whose = if user_id.nil? then "everyone"
+              elsif user_id == viewer then "only mine"
+              else "only #{@users.name(user_id)}"
+              end
+      "#{title} (#{whose})"
+    end
+
+    # "👥 All", "Prasad", "Vamer": whose links to show. Not needed for a single user.
+    def people(target, user_id)
+      ids = @users.known_ids
+      return [] if ids.size < 2
+
+      buttons = [nil, *ids].map do |id|
+        label = id ? @users.name(id) : "👥 All"
+        id == user_id ? { text: "✓ #{label}", callback_data: "none" } : button(label, target, id)
+      end
+      buttons.each_slice(4).to_a
+    end
+
+    def pager(target, user_id, page, more:)
+      buttons = []
+      buttons << button("◀ Back", target, user_id, page - 1) if page.positive?
+      buttons << button("Next ▶", target, user_id, page + 1) if more
+      buttons.empty? ? [] : [buttons]
+    end
+
+    def back_to_categories(user_id) = button("⬅ Categories", "cats", user_id)
+
+    def button(text, target, user_id, page = 0)
+      { text: text, callback_data: "#{target}:#{user_id || 0}:#{page}" }
+    end
+
+    # { "Recipes" => { "Soups" => 2 } }. The tree in memory counts everyone's links.
+    # For one person we count again.
+    def tree_of(user_id)
+      (user_id ? Taxonomy.from_items(@store.all(user_id: user_id)) : @taxonomy).to_h
+    end
+
+    def code(name) = Digest::SHA256.hexdigest(name)[0, 8]
+
+    def name_for(code, names) = names.find { |name| code(name) == code }
+  end
+end

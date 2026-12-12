@@ -1,6 +1,7 @@
 require "json"
 require "net/http"
 require "uri"
+require_relative "taxonomy"
 
 module KalavaraStash
   # Saves links to a Notion database and reads them back.
@@ -53,18 +54,7 @@ module KalavaraStash
     end
 
     # Every saved link, newest first. user_id: only the links of this person.
-    def all(user_id: nil)
-      items = []
-      cursor = nil
-      loop do
-        result = query(filter: saved_by(user_id), page_size: 100, start_cursor: cursor)
-        items.concat(result["results"].map { |page| to_item(page) })
-        break unless result["has_more"]
-
-        cursor = result["next_cursor"]
-      end
-      items
-    end
+    def all(user_id: nil) = collect(saved_by(user_id))
 
     # Returns the id of the new page.
     def save(title:, url:, category:, subcategory:, platform:, summary:, tags:, thumbnail:, note:,
@@ -100,26 +90,30 @@ module KalavaraStash
     end
 
     # The newest links. conditions are Notion filters that must all be true.
-    def latest(conditions: [], user_id: nil, limit: 10)
+    # offset: how many links to skip, for the next pages.
+    def latest(conditions: [], user_id: nil, offset: 0, limit: 10)
       conditions = [*conditions, saved_by(user_id)].compact
       filter = { and: conditions } if conditions.any?
-      query(filter: filter, page_size: limit)["results"].map { |page| to_item(page) }
+      collect(filter, max: offset + limit).drop(offset)
     end
 
-    def in_category(category, subcategory = nil, user_id: nil)
+    def in_category(category, subcategory = nil, **options)
       conditions = [{ property: "Category", select: { equals: category } }]
-      conditions << { property: "Sub-category", select: { equals: subcategory } } if subcategory
-      latest(conditions: conditions, user_id: user_id)
+      if subcategory
+        rule = subcategory == Taxonomy::NONE ? { is_empty: true } : { equals: subcategory }
+        conditions << { property: "Sub-category", select: rule }
+      end
+      latest(conditions: conditions, **options)
     end
 
-    def search(word, user_id: nil)
+    def search(word, **options)
       anywhere = { or: [
         { property: "Name", title: { contains: word } },
         { property: "Summary", rich_text: { contains: word } },
         { property: "Note", rich_text: { contains: word } },
         { property: "URL", url: { contains: word } }
       ] }
-      latest(conditions: [anywhere], user_id: user_id)
+      latest(conditions: [anywhere], **options)
     end
 
     # Notion does not allow commas in select options, or more than 100 characters.
@@ -151,6 +145,21 @@ module KalavaraStash
       return own unless user_id == @owner_id
 
       { or: [own, { property: "Saved by ID", rich_text: { is_empty: true } }] }
+    end
+
+    # Reads one page of results after the other (Notion sends at most 100 at once).
+    def collect(filter, max: nil)
+      items = []
+      cursor = nil
+      loop do
+        size = max ? [max - items.size, 100].min : 100
+        result = query(filter: filter, page_size: size, start_cursor: cursor)
+        items.concat(result["results"].map { |page| to_item(page) })
+        break if !result["has_more"] || (max && items.size >= max)
+
+        cursor = result["next_cursor"]
+      end
+      items
     end
 
     # Newest links first. Options that are nil are left out.

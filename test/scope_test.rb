@@ -9,15 +9,18 @@ module KalavaraStash
     end
 
     # Returns [user id, remaining text]. The sender is user 1.
-    def parse(text)
-      scope, rest = Scope.parse(text, users: @users, user_id: 1)
-      [scope.user_id, rest]
-    end
+    def parse(text, **options) = Scope.parse(text, users: @users, user_id: 1, **options)
 
     def test_default_is_everyone
       assert_equal [nil, "Web Development"], parse("Web Development")
       assert_equal [nil, ""], parse("")
       assert_equal [nil, "me@example.com"], parse("me@example.com")
+    end
+
+    def test_scope_words_win_over_the_default
+      assert_equal [1, "Food"], parse("Food", default: 1)
+      assert_equal [nil, "Food"], parse("Food all", default: 1)
+      assert_equal [2, "Food"], parse("Food @Vamer", default: 1)
     end
 
     def test_mine

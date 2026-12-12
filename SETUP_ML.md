@@ -135,6 +135,31 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 
 - Link അയയ്ക്കുക. കൂടെ ഒരു ചെറിയ note-ഉം എഴുതാം.
 - Bot-ന് link വായിക്കാൻ കഴിഞ്ഞില്ലെങ്കിൽ `What is this about?` എന്നു ചോദിക്കും. കുറച്ച് വാക്കുകളിൽ മറുപടി കൊടുത്താൽ മതി. Private Instagram posts-ന് ഇത് സാധാരണമാണ്.
+
+### Buttons
+
+Commands ഓർത്തുവയ്ക്കേണ്ട ആവശ്യമില്ല. ഒരു തവണ `/start` അയച്ചാൽ ഈ buttons chat-ന്റെ താഴെ എപ്പോഴും കാണാം:
+
+```
+[ 🕒 Recent ]  [ 🗂 Categories ]  [ 🔍 Search ]
+[ ● 👥 All ]   [ ○ 👤 Mine ]      [ ❓ Help ]
+```
+
+- **🕒 Recent**: ഏറ്റവും പുതിയ links
+- **🗂 Categories**: ഒരു category അമർത്തുക, പിന്നെ sub-category അമർത്തുക. അതിലെ links കാണാം.
+- **🔍 Search**: ഏത് വാക്ക് തിരയണം എന്ന് bot ചോദിക്കും. അടുത്ത message ആയി ആ വാക്ക് അയയ്ക്കുക. പകരം ഒരു link അയച്ചാൽ അത് സാധാരണ പോലെ save ആകും.
+- **👥 All**, **👤 Mine**: എല്ലാവരുടെയും links വേണോ സ്വന്തം links മാത്രം മതിയോ എന്ന് തിരഞ്ഞെടുക്കാം. ഇപ്പോഴത്തെ choice-ന് മുന്നിൽ ● കാണാം. ആരുടെ links ആണ് കാണിക്കുന്നത് എന്ന് ഓരോ list-ന്റെയും മുകളിൽ ഉണ്ടാകും. Bot restart ആയാൽ വീണ്ടും എല്ലാവരുടെയും links കാണിക്കും. Bot-ന്റെ അടുത്ത message വരെ ● പഴയ സ്ഥാനത്ത് തന്നെ കണ്ടേക്കാം.
+
+Links-ന്റെ list-ന് താഴെയും buttons ഉണ്ട്:
+
+- **👥 All**, പേരുകൾ: ഒരാളുടെ links മാത്രം കാണാൻ. ഒന്നിൽ കൂടുതൽ പേർ bot ഉപയോഗിക്കുമ്പോൾ മാത്രമേ ഇത് കാണൂ.
+- **🗑 1**, **🗑 2**: സ്വന്തം links delete ചെയ്യാൻ
+- **◀ Back**, **Next ▶**: ഒരു page-ൽ 10 links
+
+Telegram-ന്റെ **☰ Menu** button അമർത്തിയാൽ എല്ലാ commands-ഉം കാണാം.
+
+### Commands
+
 - `/categories`: എല്ലാ categories-ഉം എണ്ണവും
 - `/list Recipes`: ആ category-യിലെ പുതിയ 10 links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
@@ -143,9 +168,10 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 - `/ai`: ഇപ്പോൾ ഉപയോഗിക്കുന്ന AI-യും model-ഉം
 - `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
 
-`/categories`, `/list`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
+`/categories`, `/list`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
 
 - സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/list Food mine`, `/recent mine`, `/categories mine`
+- എല്ലാവരുടെയും links കാണാൻ `all` ചേർക്കുക: `/recent all`
 - ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/list Food @Vamer`, `/search pasta @Vamer`
 
 ### Link delete ചെയ്യാൻ
@@ -170,6 +196,7 @@ Delete ചെയ്ത link Notion-ലെ Trash-ലേക്ക് പോകു�
 | `Notion rejected the token` | `NOTION_TOKEN` ശരിയാണോ എന്നു നോക്കുക |
 | `Notion cannot find the database` | Connections-ൽ integration ചേർത്തോ എന്നു നോക്കുക (step 3) |
 | `Sorry, KalavaraStash is a private bot.` | `/myid` തരുന്ന number `ALLOWED_USER_IDS`-ൽ ചേർത്ത് bot restart ചെയ്യുക |
+| `This menu is old...` | താഴെയുള്ള **🗂 Categories** button വീണ്ടും അമർത്തുക |
 | `I don't know @...` | Message-ൽ കാണുന്ന പേരുകളിൽ ഒന്ന് ഉപയോഗിക്കുക. പേര് മാറ്റാൻ `USER_NAMES` നോക്കുക |
 | `AI_PROVIDER=... needs a value for ...` | ആ AI-യുടെ key `.env`-ൽ ചേർക്കുക |
 | `The free limit (or rate limit) of ... is reached` | Free limit കഴിഞ്ഞു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക, അല്ലെങ്കിൽ വേറെ `AI_PROVIDER` ഉപയോഗിക്കുക |

@@ -1,3 +1,5 @@
+require_relative "bottom_keyboard"
+require_relative "browser"
 require_relative "categorizer"
 require_relative "delete_buttons"
 require_relative "link_extractor"
@@ -16,6 +18,13 @@ module KalavaraStash
 
       Send me a link (Instagram, YouTube or any website) and I will categorise it and save it to Notion. You can add a short note in the same message.
 
+      Use the buttons at the bottom:
+      🕒 Recent - the latest links
+      🗂 Categories - tap through categories to the links
+      🔍 Search - I ask for a word
+      👥 All or 👤 Mine - everyone's links, or only yours. ● marks your choice.
+
+      You can also type commands:
       /categories - all categories with counts
       /list <Category> [Sub-category] - latest 10 links
       /recent - latest 10 links
@@ -27,7 +36,7 @@ module KalavaraStash
       /myid - your Telegram user id
       /help - this message
 
-      /categories, /list, /recent and /search show everyone's links. Add "mine" for only your links, or @Name for one person:
+      Add "mine", "all" or @Name to /categories, /list, /recent and /search to choose whose links you see:
       /list Food mine
       /search pasta @Vamer
 
@@ -36,6 +45,22 @@ module KalavaraStash
       Everyone shares the same categories.
     TEXT
 
+    # For the menu button of Telegram.
+    COMMANDS = {
+      "start" => "Show the buttons and the help",
+      "recent" => "Latest links",
+      "categories" => "All categories with counts",
+      "list" => "Links of a category",
+      "search" => "Search your saved links",
+      "delete" => "Reply to a Saved message to delete it",
+      "who" => "Who uses this bot",
+      "ai" => "Which AI sorts your links",
+      "refresh" => "Reload categories after you edit Notion",
+      "myid" => "Your Telegram user id",
+      "help" => "How to use this bot"
+    }.freeze
+
+    OLD_MENU = "This menu is old. Tap #{BottomKeyboard::CATEGORIES} again. If that does not help, send /refresh.".freeze
     QUESTION = "What is this about? Send a few words.".freeze
     ALREADY_DELETED = "This link is already deleted.".freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
@@ -48,7 +73,18 @@ module KalavaraStash
       @categorizer = categorizer
       @users = users
       @logger = logger
+      @browser = Browser.new(store: store, taxonomy: taxonomy, users: users)
       @pending = {} # chat id => link that still needs a note from the user
+      @searching = {} # chat id => whose links to search, after we asked for a word
+      @only_mine = {} # user id => true, for users who chose "Mine"
+    end
+
+    # Fills the menu button of Telegram. Call it once at the start.
+    def publish_commands
+      commands = COMMANDS.map { |command, description| { command: command, description: description } }
+      @api.set_my_commands(commands: commands)
+    rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
+      @logger.warn("Could not set the command menu (#{e.class})")
     end
 
     # update: a message or a pressed button (Telegram calls it "callback query")
@@ -75,9 +111,13 @@ module KalavaraStash
       return reply(chat_id, "Sorry, KalavaraStash is a private bot.") unless @users.allowed?(message.from.id)
 
       @users.seen(message.from.id, message.from.first_name)
+      # Only the very next message can be the word to search for.
+      search_options = @searching.delete(chat_id)
       return ask_to_delete_reply(chat_id, message) if command == "/delete"
+      return run_command(chat_id, message.from.id, command, args) if command
+      return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::LABELS.include?(text)
 
-      command ? run_command(chat_id, message.from.id, command, args) : handle_text(chat_id, message, text)
+      handle_text(chat_id, message, text, search_options)
     end
 
     def report_errors(chat_id)
@@ -106,9 +146,7 @@ module KalavaraStash
       when "/start", "/help" then reply(chat_id, HELP)
       when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
       when "/who" then reply(chat_id, "Who uses this bot:\n#{@users.allowed_names.map { |name| "• #{name}" }.join("\n")}")
-      when "/categories", "/recent", "/list", "/search"
-        scope, args = Scope.parse(args, users: @users, user_id: user_id)
-        show(chat_id, user_id, command, args, scope)
+      when "/categories", "/recent", "/list", "/search" then show(chat_id, user_id, command, args)
       when "/refresh"
         items = @store.all
         @taxonomy.reload(Taxonomy.pairs(items))
@@ -120,15 +158,19 @@ module KalavaraStash
 
     # --- Saving links ----------------------------------------------------------
 
-    def handle_text(chat_id, message, text)
+    # search_options: set when we have just asked for a word to search.
+    def handle_text(chat_id, message, text, search_options)
       found = LinkExtractor.extract(text, message.entities || message.caption_entities)
       if found.urls.any?
         found.urls.each { |url| save_link(chat_id, message.from.id, url, found.note) }
         return
       end
 
-      # No link in the message: maybe it is the answer to our question.
-      url = link_from_question(message) || @pending[chat_id]
+      # No link in the message: maybe it is the answer to one of our questions.
+      url = link_from_question(message)
+      return search(chat_id, found.note, search_options) if search_options && url.nil? && !found.note.empty?
+
+      url ||= @pending[chat_id]
       return reply(chat_id, "Send me a link to save. /help shows what I can do.") if url.nil? || found.note.empty?
 
       @pending.delete(chat_id) if @pending[chat_id] == url
@@ -165,10 +207,10 @@ module KalavaraStash
 
     def ask_for_note(chat_id, url)
       @pending[chat_id] = url
-      # force_reply opens the reply box in Telegram automatically.
-      @api.send_message(chat_id: chat_id, text: "#{QUESTION}\n#{url}",
-                        link_preview_options: { is_disabled: true },
-                        reply_markup: { force_reply: true, input_field_placeholder: "A few words" })
+      # In a group, force_reply makes sure that the answer reaches us. In a private chat
+      # it could hide the buttons at the bottom, and we get every message anyway.
+      reply(chat_id, "#{QUESTION}\n#{url}",
+            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: "A few words" })
     end
 
     # When the AI has no answer we still save the link, so nothing gets lost.
@@ -200,12 +242,22 @@ module KalavaraStash
 
       chat_id = query.message.chat.id
       message_id = query.message.message_id
+      return if query.data == "none" # the person who is already selected
+
       action, page_id = DeleteButtons.parse(query.data)
       case action
       when "ask" then ask_to_delete(chat_id, query.from.id, page_id)
       when "yes" then delete(chat_id, message_id, query.from.id, page_id)
       when "no" then edit(chat_id, message_id, "Not deleted.")
+      else open_page(chat_id, query)
       end
+    end
+
+    def open_page(chat_id, query)
+      # Telegram sends very old messages without their text.
+      text = query.message.text if query.message.respond_to?(:text)
+      view = @browser.open(query.data, viewer: query.from.id, text: text)
+      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, OLD_MENU)
     end
 
     # /delete as a reply to a "Saved" message.
@@ -247,76 +299,88 @@ module KalavaraStash
       @logger.warn("Could not answer a button (#{e.class})")
     end
 
-    # Replaces the text of one of our messages and removes its buttons.
-    def edit(chat_id, message_id, text)
-      @api.edit_message_text(chat_id: chat_id, message_id: message_id, text: text)
+    # Replaces the text and the buttons of one of our messages.
+    def edit(chat_id, message_id, text, reply_markup: nil)
+      options = { reply_markup: reply_markup }.compact
+      @api.edit_message_text(chat_id: chat_id, message_id: message_id, text: text,
+                             link_preview_options: { is_disabled: true }, **options)
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not edit a message (#{e.class})")
     end
 
     # --- Showing links ---------------------------------------------------------
 
-    def show(chat_id, user_id, command, args, scope)
+    def show(chat_id, user_id, command, args)
+      whose, args = Scope.parse(args, users: @users, user_id: user_id, default: chosen_scope(user_id))
+      options = { user_id: whose, viewer: user_id }
       case command
-      when "/categories" then reply(chat_id, categories_text(scope))
-      when "/recent" then reply_items(chat_id, user_id, "Latest links", scope, @store.latest(user_id: scope.user_id))
-      when "/list" then list(chat_id, user_id, args, scope)
-      when "/search" then search(chat_id, user_id, args, scope)
+      when "/categories" then reply(chat_id, @browser.categories_text(**options))
+      when "/recent" then show_page(chat_id, @browser.recent(**options))
+      when "/list" then list(chat_id, args, options)
+      when "/search" then search(chat_id, args, options)
       end
     end
 
-    def categories_text(scope)
-      return "Nothing saved yet. Send me a link!" if @taxonomy.empty?
-
-      # The tree in memory counts everyone's links. For one person we count again.
-      taxonomy = scope.user_id ? Taxonomy.from_items(@store.all(user_id: scope.user_id)) : @taxonomy
-      return "Categories (#{scope.label}): nothing found." if taxonomy.empty?
-
-      groups = taxonomy.to_h.map do |category, subs|
-        ["#{category} (#{subs.values.sum})", *subs.map { |name, count| "  - #{name} (#{count})" }].join("\n")
+    # A button at the bottom of the chat.
+    def press_bottom_button(chat_id, user_id, label)
+      case label
+      when BottomKeyboard::HELP then reply(chat_id, HELP)
+      when BottomKeyboard::RECENT then show(chat_id, user_id, "/recent", "")
+      when BottomKeyboard::SEARCH then show(chat_id, user_id, "/search", "")
+      when BottomKeyboard::CATEGORIES
+        show_page(chat_id, @browser.categories(user_id: chosen_scope(user_id), viewer: user_id))
+      when *BottomKeyboard::MINE_LABELS then choose_scope(chat_id, user_id, only_mine: true)
+      when *BottomKeyboard::ALL_LABELS then choose_scope(chat_id, user_id, only_mine: false)
       end
-      ["Categories (#{scope.label})", *groups].join("\n\n")
     end
 
-    def list(chat_id, user_id, args, scope)
-      return reply(chat_id, "Usage: /list <Category> [Sub-category] [mine or @Name]") if args.empty?
+    # The reply also brings the keyboard with the dot in the right place.
+    def choose_scope(chat_id, user_id, only_mine:)
+      word = @only_mine.key?(user_id) == only_mine ? "Already" : "Now"
+      only_mine ? @only_mine[user_id] = true : @only_mine.delete(user_id)
+      reply(chat_id, only_mine ? "👤 #{word} showing only your links." : "👥 #{word} showing everyone's links.")
+    end
+
+    # nil = everyone
+    def chosen_scope(user_id) = (user_id if @only_mine[user_id])
+
+    def list(chat_id, args, options)
+      return show_page(chat_id, @browser.categories(**options)) if args.empty?
 
       category, rest = @taxonomy.split_query(args)
       return reply(chat_id, "No category \"#{args}\". See /categories") unless category
-
-      if rest.empty?
-        return reply_items(chat_id, user_id, category, scope, @store.in_category(category, user_id: scope.user_id))
-      end
+      return show_page(chat_id, @browser.links(category, **options)) if rest.empty?
 
       subcategory = @taxonomy.find_subcategory(category, rest)
       return reply(chat_id, "No sub-category \"#{rest}\" in #{category}. See /categories") unless subcategory
 
-      reply_items(chat_id, user_id, "#{category} > #{subcategory}", scope,
-                  @store.in_category(category, subcategory, user_id: scope.user_id))
+      show_page(chat_id, @browser.links(category, subcategory, **options))
     end
 
-    def search(chat_id, user_id, word, scope)
-      return reply(chat_id, "Usage: /search <word> [mine or @Name]") if word.empty?
-
-      reply_items(chat_id, user_id, "Results for \"#{word}\"", scope, @store.search(word, user_id: scope.user_id))
-    end
-
-    def reply_items(chat_id, user_id, title, scope, items)
-      heading = "#{title} (#{scope.label})"
-      return reply(chat_id, "#{heading}: nothing found.") if items.empty?
-
-      lines = items.map.with_index(1) do |item, number|
-        "#{number}. #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
+    def search(chat_id, word, options)
+      if word.empty?
+        @searching[chat_id] = options
+        return reply(chat_id, "What should I search for?")
       end
-      # Delete buttons only for the user's own links.
-      own = items.each.with_index(1).select { |item, _number| item.saved_by_id == user_id }
-      buttons = DeleteButtons.for_list(own.to_h { |item, number| [number, item.id] })
-      reply(chat_id, "#{heading}\n\n#{lines.join("\n\n")}", reply_markup: buttons)
+
+      show_page(chat_id, @browser.search(word.split.join(" ")[0, 100], **options))
     end
+
+    # message_id: the message to replace. Without it we send a new one.
+    def show_page(chat_id, view, message_id: nil)
+      buttons = { inline_keyboard: view.rows } if view.rows.any?
+      return reply(chat_id, view.text, reply_markup: buttons) if message_id.nil? || view.text.size > MESSAGE_LIMIT
+
+      edit(chat_id, message_id, view.text, reply_markup: buttons)
+    end
+
+    # --- Sending ---------------------------------------------------------------
 
     # Plain text, cut into parts when it is longer than Telegram allows.
     # entities (links) belong to the first part, the buttons go under the last one.
+    # A message without its own buttons brings the bottom keyboard up to date.
     def reply(chat_id, text, entities: nil, reply_markup: nil)
+      reply_markup ||= bottom_keyboard(chat_id)
       parts = text.scan(/.{1,#{MESSAGE_LIMIT}}(?:\n|\z)|.{1,#{MESSAGE_LIMIT}}/m)
       parts.each.with_index(1) do |part, number|
         options = { entities: (entities if number == 1), reply_markup: (reply_markup if number == parts.size) }.compact
@@ -324,6 +388,11 @@ module KalavaraStash
       end
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not send a reply (#{e.class})")
+    end
+
+    # Only for private chats with allowed users. There the chat id is the user id.
+    def bottom_keyboard(chat_id)
+      BottomKeyboard.markup(only_mine: @only_mine.key?(chat_id)) if @users.allowed?(chat_id)
     end
   end
 end
