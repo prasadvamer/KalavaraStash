@@ -1,5 +1,5 @@
 require_relative "notion_database"
-require_relative "taxonomy"
+require_relative "../categorizer/taxonomy"
 
 module KalavaraStash
   # Saves links to a Notion database and reads them back.

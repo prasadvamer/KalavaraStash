@@ -1,7 +1,7 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/message_handler"
-require_relative "../lib/kalavara_stash/metadata"
-require_relative "../lib/kalavara_stash/users"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/telegram/message_handler"
+require_relative "../../lib/kalavara_stash/links/metadata"
+require_relative "../../lib/kalavara_stash/users"
 
 module KalavaraStash
   class MessageHandlerTest < Minitest::Test

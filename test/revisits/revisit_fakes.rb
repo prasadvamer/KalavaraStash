@@ -1,4 +1,4 @@
-require_relative "../lib/kalavara_stash/revisit_store"
+require_relative "../../lib/kalavara_stash/revisits/revisit_store"
 
 # Keeps revisits in memory, with the same rules as RevisitStore.
 class FakeRevisits

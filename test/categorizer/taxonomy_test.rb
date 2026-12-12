@@ -1,5 +1,5 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/taxonomy"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/categorizer/taxonomy"
 
 module KalavaraStash
   class TaxonomyTest < Minitest::Test

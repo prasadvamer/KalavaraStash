@@ -1,8 +1,8 @@
-require_relative "test_helper"
+require_relative "../test_helper"
 require_relative "revisit_fakes"
-require_relative "../lib/kalavara_stash/message_handler"
-require_relative "../lib/kalavara_stash/metadata"
-require_relative "../lib/kalavara_stash/users"
+require_relative "../../lib/kalavara_stash/telegram/message_handler"
+require_relative "../../lib/kalavara_stash/links/metadata"
+require_relative "../../lib/kalavara_stash/users"
 
 module KalavaraStash
   class RevisitActionsTest < Minitest::Test

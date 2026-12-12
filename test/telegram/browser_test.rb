@@ -1,7 +1,7 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/browser"
-require_relative "../lib/kalavara_stash/notion_store"
-require_relative "../lib/kalavara_stash/users"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/telegram/browser"
+require_relative "../../lib/kalavara_stash/notion/notion_store"
+require_relative "../../lib/kalavara_stash/users"
 
 module KalavaraStash
   class BrowserTest < Minitest::Test

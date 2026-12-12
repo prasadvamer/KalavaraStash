@@ -1,5 +1,5 @@
-require_relative "browser"
-require_relative "numbers"
+require_relative "../telegram/browser"
+require_relative "../telegram/numbers"
 require_relative "revisit_buttons"
 require_relative "revisit_dates"
 require_relative "revisit_schedule"

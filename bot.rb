@@ -8,16 +8,16 @@ $stdout.sync = true # show log lines immediately
 
 require "logger"
 require "telegram/bot"
-require_relative "lib/kalavara_stash/categorizer"
+require_relative "lib/kalavara_stash/categorizer/categorizer"
 require_relative "lib/kalavara_stash/features"
-require_relative "lib/kalavara_stash/message_handler"
-require_relative "lib/kalavara_stash/metadata"
-require_relative "lib/kalavara_stash/notion_store"
-require_relative "lib/kalavara_stash/revisit_scheduler"
-require_relative "lib/kalavara_stash/revisit_store"
-require_relative "lib/kalavara_stash/taxonomy"
+require_relative "lib/kalavara_stash/telegram/message_handler"
+require_relative "lib/kalavara_stash/links/metadata"
+require_relative "lib/kalavara_stash/notion/notion_store"
+require_relative "lib/kalavara_stash/revisits/revisit_scheduler"
+require_relative "lib/kalavara_stash/revisits/revisit_store"
+require_relative "lib/kalavara_stash/categorizer/taxonomy"
 require_relative "lib/kalavara_stash/users"
-require_relative "lib/kalavara_stash/webhook_server"
+require_relative "lib/kalavara_stash/telegram/webhook_server"
 
 REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_LINKS_DB_ID].freeze
 

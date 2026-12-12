@@ -1,6 +1,6 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/scope"
-require_relative "../lib/kalavara_stash/users"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/telegram/scope"
+require_relative "../../lib/kalavara_stash/users"
 
 module KalavaraStash
   class ScopeTest < Minitest::Test

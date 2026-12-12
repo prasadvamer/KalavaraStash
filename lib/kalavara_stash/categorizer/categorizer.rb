@@ -1,11 +1,11 @@
-require_relative "categorizer/claude"
-require_relative "categorizer/gemini"
-require_relative "categorizer/openai_compatible"
+require_relative "providers/claude"
+require_relative "providers/gemini"
+require_relative "providers/openai_compatible"
 
 module KalavaraStash
   # Chooses the AI that sorts the links. AI_PROVIDER in .env decides which one.
   #
-  # To add a provider: write a class with an #ask method (see categorizer/base.rb)
+  # To add a provider: write a class with an #ask method (see providers/base.rb)
   # and add a line here.
   module Categorizer
     # name => [class, setting with the key, setting with the model, default model]

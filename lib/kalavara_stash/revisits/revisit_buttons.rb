@@ -1,5 +1,5 @@
-require_relative "delete_buttons"
-require_relative "numbers"
+require_relative "../telegram/delete_buttons"
+require_relative "../telegram/numbers"
 
 module KalavaraStash
   # The buttons for setting and answering revisits, and the text of a revisit.

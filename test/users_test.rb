@@ -1,5 +1,5 @@
 require_relative "test_helper"
-require_relative "../lib/kalavara_stash/notion_store"
+require_relative "../lib/kalavara_stash/notion/notion_store"
 require_relative "../lib/kalavara_stash/users"
 
 module KalavaraStash

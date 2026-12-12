@@ -1,5 +1,5 @@
 require "date"
-require_relative "notion_database"
+require_relative "../notion/notion_database"
 require_relative "revisit_schedule"
 
 module KalavaraStash

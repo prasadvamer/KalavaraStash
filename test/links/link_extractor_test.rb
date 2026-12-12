@@ -1,5 +1,5 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/link_extractor"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/links/link_extractor"
 
 module KalavaraStash
   class LinkExtractorTest < Minitest::Test

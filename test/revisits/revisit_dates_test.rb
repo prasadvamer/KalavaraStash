@@ -1,5 +1,5 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/revisit_dates"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/revisits/revisit_dates"
 
 module KalavaraStash
   class RevisitDatesTest < Minitest::Test

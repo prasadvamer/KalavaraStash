@@ -1,12 +1,12 @@
 require_relative "bottom_keyboard"
 require_relative "browser"
-require_relative "categorizer"
+require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
-require_relative "link_extractor"
-require_relative "notion_store"
-require_relative "revisit_actions"
+require_relative "../links/link_extractor"
+require_relative "../notion/notion_store"
+require_relative "../revisits/revisit_actions"
 require_relative "scope"
-require_relative "taxonomy"
+require_relative "../categorizer/taxonomy"
 
 module KalavaraStash
   # Decides what to do with each Telegram message and each pressed button.

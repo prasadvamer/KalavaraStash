@@ -1,5 +1,5 @@
-require_relative "test_helper"
-require_relative "../lib/kalavara_stash/metadata"
+require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/links/metadata"
 
 module KalavaraStash
   class MetadataTest < Minitest::Test

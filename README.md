@@ -200,27 +200,27 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 |---|---|
 | `bot.rb` | Reads the settings and starts polling or webhook mode |
 | `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
-| `lib/kalavara_stash/message_handler.rb` | Decides what to do with each message and command |
-| `lib/kalavara_stash/link_extractor.rb` | Splits a message into links and note |
-| `lib/kalavara_stash/metadata.rb`, `lib/kalavara_stash/http_client.rb` | Read title, description and text of a link |
-| `lib/kalavara_stash/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
-| `lib/kalavara_stash/categorizer/` | One file per AI; `base.rb` has the shared instructions and checks |
+| `lib/kalavara_stash/telegram/message_handler.rb` | Decides what to do with each message and command |
+| `lib/kalavara_stash/links/link_extractor.rb` | Splits a message into links and note |
+| `lib/kalavara_stash/links/metadata.rb`, `lib/kalavara_stash/links/http_client.rb` | Read title, description and text of a link |
+| `lib/kalavara_stash/categorizer/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
+| `lib/kalavara_stash/categorizer/providers/` | One file per AI; `base.rb` has the shared instructions and checks |
 | `lib/kalavara_stash/users.rb` | Knows who may use the bot and their names |
-| `lib/kalavara_stash/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
-| `lib/kalavara_stash/bottom_keyboard.rb` | The buttons at the bottom of the chat |
-| `lib/kalavara_stash/browser.rb` | Builds the pages with categories and links, and their buttons |
-| `lib/kalavara_stash/numbers.rb` | The coloured numbers in lists and on buttons |
-| `lib/kalavara_stash/delete_buttons.rb` | Builds and reads the delete buttons |
-| `lib/kalavara_stash/revisit_actions.rb` | Sets, moves and answers revisits (part of the message handler) |
-| `lib/kalavara_stash/revisit_buttons.rb` | Builds and reads the revisit buttons |
-| `lib/kalavara_stash/revisit_dates.rb` | Understands "3d", "next Monday" or "24 Dec" |
-| `lib/kalavara_stash/revisit_schedule.rb` | Knows when a revisit must be sent |
-| `lib/kalavara_stash/revisit_scheduler.rb` | Sends the revisits, looks every 5 minutes |
-| `lib/kalavara_stash/revisit_store.rb` | Saves to and reads from the Notion database for revisits |
-| `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
-| `lib/kalavara_stash/notion_database.rb` | What both Notion databases share: columns and HTTP calls |
-| `lib/kalavara_stash/notion_store.rb` | Saves links to Notion and reads them |
-| `lib/kalavara_stash/webhook_server.rb` | Small web server for Render |
+| `lib/kalavara_stash/telegram/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
+| `lib/kalavara_stash/telegram/bottom_keyboard.rb` | The buttons at the bottom of the chat |
+| `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with categories and links, and their buttons |
+| `lib/kalavara_stash/telegram/numbers.rb` | The coloured numbers in lists and on buttons |
+| `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |
+| `lib/kalavara_stash/revisits/revisit_actions.rb` | Sets, moves and answers revisits (part of the message handler) |
+| `lib/kalavara_stash/revisits/revisit_buttons.rb` | Builds and reads the revisit buttons |
+| `lib/kalavara_stash/revisits/revisit_dates.rb` | Understands "3d", "next Monday" or "24 Dec" |
+| `lib/kalavara_stash/revisits/revisit_schedule.rb` | Knows when a revisit must be sent |
+| `lib/kalavara_stash/revisits/revisit_scheduler.rb` | Sends the revisits, looks every 5 minutes |
+| `lib/kalavara_stash/revisits/revisit_store.rb` | Saves to and reads from the Notion database for revisits |
+| `lib/kalavara_stash/categorizer/taxonomy.rb` | Keeps the category tree in memory |
+| `lib/kalavara_stash/notion/notion_database.rb` | What both Notion databases share: columns and HTTP calls |
+| `lib/kalavara_stash/notion/notion_store.rb` | Saves links to Notion and reads them |
+| `lib/kalavara_stash/telegram/webhook_server.rb` | Small web server for Render |
 
 ## Good to know
 

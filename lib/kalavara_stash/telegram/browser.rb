@@ -1,8 +1,8 @@
 require "digest"
 require_relative "delete_buttons"
 require_relative "numbers"
-require_relative "revisit_buttons"
-require_relative "taxonomy"
+require_relative "../revisits/revisit_buttons"
+require_relative "../categorizer/taxonomy"
 
 module KalavaraStash
   # Builds the pages that show categories and links, with the buttons under them.
