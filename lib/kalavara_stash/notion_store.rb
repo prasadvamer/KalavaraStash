@@ -9,9 +9,11 @@ module KalavaraStash
   # Rows and columns belong to the data source, so we look up its id first.
   class NotionStore
     class Error < StandardError; end
+    class NotFound < Error; end
 
+    # id is the Notion page id.
     # saved_by_id is a Telegram user id, saved_by the name that was stored with it.
-    Item = Struct.new(:title, :url, :category, :subcategory, :saved_by, :saved_by_id, keyword_init: true)
+    Item = Struct.new(:id, :title, :url, :category, :subcategory, :saved_by, :saved_by_id, keyword_init: true)
 
     API_URL = "https://api.notion.com/v1".freeze
     API_VERSION = "2026-12-01".freeze
@@ -64,6 +66,7 @@ module KalavaraStash
       items
     end
 
+    # Returns the id of the new page.
     def save(title:, url:, category:, subcategory:, platform:, summary:, tags:, thumbnail:, note:,
              saved_by:, saved_by_id:)
       request(:post, "/pages",
@@ -80,7 +83,20 @@ module KalavaraStash
                 "Note" => { rich_text: rich_text(note) },
                 "Saved by" => { select: { name: self.class.option_name(saved_by) } },
                 "Saved by ID" => { rich_text: rich_text(saved_by_id) }
-              })
+              })["id"]
+    end
+
+    # One saved link, or nil when it is in the Trash, gone, or not in our database.
+    def find(page_id)
+      page = request(:get, "/pages/#{page_id}")
+      to_item(page) if !page["in_trash"] && page.dig("parent", "data_source_id") == @data_source_id
+    rescue NotFound
+      nil
+    end
+
+    # Moves the page to the Trash of Notion, where it can be restored for 30 days.
+    def trash(page_id)
+      request(:patch, "/pages/#{page_id}", in_trash: true)
     end
 
     # The newest links. conditions are Notion filters that must all be true.
@@ -158,7 +174,7 @@ module KalavaraStash
 
     def to_item(page)
       id = plain_text(page, "Saved by ID", "rich_text").to_i
-      Item.new(title: plain_text(page, "Name", "title"), url: page.dig("properties", "URL", "url"),
+      Item.new(id: page["id"], title: plain_text(page, "Name", "title"), url: page.dig("properties", "URL", "url"),
                category: select(page, "Category"), subcategory: select(page, "Sub-category"),
                saved_by: select(page, "Saved by"), saved_by_id: id.zero? ? @owner_id : id)
     end
@@ -191,6 +207,7 @@ module KalavaraStash
         sleep((response["Retry-After"] || 2).to_i.clamp(1, 30)) if busy && attempts < 3
       end while busy && attempts < 3
 
+      raise NotFound, error_message(response) if response.code == "404"
       raise Error, error_message(response) unless response.is_a?(Net::HTTPSuccess)
 
       JSON.parse(response.body)

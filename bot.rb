@@ -38,8 +38,8 @@ token = env("TELEGRAM_BOT_TOKEN")
 
 # A long-polling request stays open for 20 seconds, so allow a bit more than that.
 Telegram::Bot.configure { |config| config.connection_timeout = 30 }
-# We only need normal messages (not edits, reactions and so on).
-bot = Telegram::Bot::Client.new(token, allowed_updates: ["message"])
+# We only need normal messages and pressed buttons (not edits, reactions and so on).
+bot = Telegram::Bot::Client.new(token, allowed_updates: KalavaraStash::MessageHandler::UPDATES)
 
 users = KalavaraStash::Users.from_settings(ENV)
 logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owner_id
@@ -80,7 +80,7 @@ else
     # Telegram refuses long polling while a webhook is set, so remove it first.
     bot.api.delete_webhook
     logger.info("Long polling started. Send the bot a link!")
-    bot.listen { |message| handler.handle(message) }
+    bot.listen { |update| handler.handle(update) }
   rescue Telegram::Bot::Exceptions::ResponseError => e
     abort "Telegram rejected TELEGRAM_BOT_TOKEN. Check it in .env." if [401, 404].include?(e.error_code)
     # Telegram had a temporary problem: wait a little and continue.

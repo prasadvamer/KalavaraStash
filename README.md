@@ -77,6 +77,7 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 | `/list <Category> [Sub-category]` | Latest 10 links of a category, with the name of the person who saved each one |
 | `/recent` | Latest 10 links |
 | `/search <word>` | Searches titles, summaries, notes and addresses |
+| `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
 | `/ai` | Shows which AI and model sort your links |
@@ -91,6 +92,19 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 | `@Name` | Only the links of one person | `/recent @Vamer`, `/search pasta @Vamer` |
 
 Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine".
+
+### Deleting links
+
+There are two ways. Both ask "Yes" or "No" first.
+
+- Press **🗑 Delete** under a "Saved" message, or **🗑 1**, **🗑 2** ... under the results of `/list`, `/recent` and `/search`. The numbers are the numbers in the list.
+- Reply to a "Saved" message with `/delete`. This works for links that were saved since the bot has this function. For older ones use the buttons under a list.
+
+Everyone can delete only their own links, also the owner of the bot. Lists show buttons only for your own links.
+
+A deleted link moves to the Trash in Notion, where you can restore it for 30 days. Send `/refresh` to the bot after you restore one, so that its category is counted again.
+
+When the last link of a category or sub-category is deleted, the bot and the AI forget that name. It stays as an unused option in the Notion column until you remove it there.
 
 ## Tests
 
@@ -123,6 +137,7 @@ Use one place at a time: starting the bot locally with the same token removes th
 | `lib/kalavara_stash/categorizer/` | One file per AI; `base.rb` has the shared instructions and checks |
 | `lib/kalavara_stash/users.rb` | Knows who may use the bot and their names |
 | `lib/kalavara_stash/scope.rb` | Understands `mine` and `@Name` in commands |
+| `lib/kalavara_stash/delete_buttons.rb` | Builds and reads the delete buttons |
 | `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
 | `lib/kalavara_stash/notion_store.rb` | Saves to and reads from Notion |
 | `lib/kalavara_stash/webhook_server.rb` | Small web server for Render |

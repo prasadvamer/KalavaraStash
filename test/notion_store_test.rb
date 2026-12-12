@@ -18,7 +18,8 @@ module KalavaraStash
 
       def request(method, path, body = nil)
         (@requests ||= []) << { method: method, path: path, body: body }
-        answers&.shift || { "results" => [], "has_more" => false }
+        answer = answers&.shift || { "results" => [], "has_more" => false }
+        answer.is_a?(Exception) ? raise(answer) : answer
       end
     end
 
@@ -29,7 +30,7 @@ module KalavaraStash
     def last_body = @store.requests.last[:body]
 
     def page(title, saved_by: nil, id: nil)
-      { "properties" => {
+      { "id" => "page-1", "in_trash" => false, "parent" => { "data_source_id" => "ds" }, "properties" => {
         "Name" => { "title" => [{ "plain_text" => title }] }, "URL" => { "url" => "https://example.com" },
         "Category" => { "select" => { "name" => "Food" } }, "Sub-category" => { "select" => nil },
         "Saved by" => { "select" => saved_by && { "name" => saved_by } },
@@ -72,11 +73,38 @@ module KalavaraStash
     end
 
     def test_save_records_the_user
-      @store.save(title: "T", url: "https://example.com", category: "Food", subcategory: "Soups", platform: "Web",
-                  summary: "", tags: [], thumbnail: nil, note: "", saved_by: "Vamer", saved_by_id: FRIEND)
+      @store.answers = [{ "id" => "new-page" }]
+      page_id = @store.save(title: "T", url: "https://example.com", category: "Food", subcategory: "Soups", platform: "Web",
+                            summary: "", tags: [], thumbnail: nil, note: "", saved_by: "Vamer", saved_by_id: FRIEND)
+      assert_equal "new-page", page_id
       properties = last_body[:properties]
       assert_equal({ select: { name: "Vamer" } }, properties["Saved by"])
       assert_equal({ rich_text: [{ text: { content: "222" } }] }, properties["Saved by ID"])
+    end
+
+    def connect
+      columns = NotionStore::COLUMNS.transform_values { |type| { "type" => type } }
+      @store.answers = [{ "data_sources" => [{ "id" => "ds" }] }, { "properties" => columns }]
+      @store.connect
+    end
+
+    def test_find_knows_the_owner
+      connect
+      @store.answers = [page("Old"), page("New", saved_by: "Vamer", id: "222")]
+      assert_equal [OWNER, FRIEND], [@store.find("a"), @store.find("b")].map(&:saved_by_id)
+      assert_equal "/pages/b", @store.requests.last[:path]
+    end
+
+    def test_find_ignores_pages_that_are_gone_or_somewhere_else
+      connect
+      @store.answers = [page("A").merge("in_trash" => true), page("B").merge("parent" => { "data_source_id" => "other" }),
+                        NotionStore::NotFound.new("gone")]
+      3.times { assert_nil @store.find("x") }
+    end
+
+    def test_trash
+      @store.trash("abc")
+      assert_equal({ method: :patch, path: "/pages/abc", body: { in_trash: true } }, @store.requests.last)
     end
 
     def test_connect_adds_the_new_columns_to_an_old_database

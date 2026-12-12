@@ -30,6 +30,17 @@ module KalavaraStash
       subs[subcategory] = subs.fetch(subcategory, 0) + 1
     end
 
+    # A deleted link. A (sub-)category without links disappears.
+    def remove(category, subcategory)
+      subcategory = "(none)" if subcategory.to_s.empty?
+      subs = @tree[category]
+      return unless subs&.key?(subcategory)
+
+      subs[subcategory] -= 1
+      subs.delete(subcategory) unless subs[subcategory].positive?
+      @tree.delete(category) if subs.empty?
+    end
+
     def size = @tree.size
 
     def empty? = @tree.empty?

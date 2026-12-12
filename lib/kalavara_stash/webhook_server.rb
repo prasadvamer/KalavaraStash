@@ -2,6 +2,7 @@ require "json"
 require "openssl"
 require "telegram/bot"
 require "webrick"
+require_relative "message_handler"
 
 module KalavaraStash
   # A small web server for Render. Telegram sends every new message to /webhook.
@@ -27,7 +28,8 @@ module KalavaraStash
       %w[INT TERM].each { |signal| trap(signal) { server.shutdown } }
 
       Thread.new { work }
-      @api.set_webhook(url: "#{@public_url}/webhook", secret_token: @secret, allowed_updates: ["message"])
+      @api.set_webhook(url: "#{@public_url}/webhook", secret_token: @secret,
+                       allowed_updates: MessageHandler::UPDATES)
       @logger.info("Webhook mode: listening on port #{@port}")
       server.start
     end
@@ -54,7 +56,8 @@ module KalavaraStash
       return if @seen_ids.include?(update.update_id)
 
       @seen_ids = [*@seen_ids, update.update_id].last(100)
-      @queue << update.message if update.message
+      content = update.message || update.callback_query
+      @queue << content if content
     rescue JSON::ParserError, Dry::Struct::Error => e
       @logger.error("Ignored an unreadable update (#{e.class})")
       res.status = 200 # otherwise Telegram keeps sending it again

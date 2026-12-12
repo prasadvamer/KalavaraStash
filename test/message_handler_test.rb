@@ -8,12 +8,20 @@ module KalavaraStash
     OWNER = 1
     STRANGER = 2
     FRIEND = 3
+    PAGE_ID = "0123abcd-0123-abcd-0123-abcd0123abcd".freeze
+    PLAIN_ID = PAGE_ID.delete("-").freeze
 
     # These fakes remember what they were asked to do.
     class FakeApi
-      attr_reader :sent
+      attr_reader :sent, :edited
 
-      def initialize = @sent = []
+      def initialize
+        @sent = []
+        @edited = []
+      end
+
+      def edit_message_text(**message) = @edited << message
+      def answer_callback_query(**) = true
       def send_message(**message) = @sent << message
       def send_chat_action(**) = nil
       def last_text = @sent.last[:text]
@@ -21,15 +29,22 @@ module KalavaraStash
 
     class FakeStore
       attr_accessor :items
-      attr_reader :saved, :calls
+      attr_reader :saved, :calls, :trashed
 
       def initialize
         @saved = []
         @calls = []
         @items = []
+        @trashed = []
       end
 
-      def save(**link) = @saved << link
+      def save(**link)
+        @saved << link
+        PAGE_ID
+      end
+
+      def find(page_id) = @items.find { |item| item.id.delete("-") == page_id && !@trashed.include?(page_id) }
+      def trash(page_id) = @trashed << page_id
       def all(user_id: nil) = answer(:all, user_id)
       def latest(user_id: nil) = answer(:latest, user_id)
       def in_category(*names, user_id: nil) = answer(:in_category, *names, user_id)
@@ -143,7 +158,7 @@ module KalavaraStash
     end
 
     def item(title, user_id)
-      NotionStore::Item.new(title: title, url: "https://example.com", category: "Recipes", subcategory: "Desserts",
+      NotionStore::Item.new(id: PAGE_ID, title: title, url: "https://example.com", category: "Recipes", subcategory: "Desserts",
                             saved_by_id: user_id)
     end
 
@@ -201,6 +216,96 @@ module KalavaraStash
       @store.items = [item("A", OWNER)]
       @handler.handle(incoming("/refresh"))
       assert_equal "Reloaded: 1 categories.", @api.last_text
+    end
+
+    def press(data, from: OWNER)
+      @handler.handle(Telegram::Bot::Types::CallbackQuery.new(
+                        id: "1", chat_instance: "1", data: data, from: { id: from, is_bot: false, first_name: "Test" },
+                        message: { message_id: 7, date: 0, chat: { id: 10, type: "private" }, text: "Delete?" }
+                      ))
+    end
+
+    def button_data(message) = message.dig(:reply_markup, :inline_keyboard).to_a.flatten.map { |button| button[:callback_data] }
+
+    def test_delete_button_asks_and_yes_deletes
+      @handler.handle(incoming("https://example.com/a"))
+      assert_equal ["ask:#{PLAIN_ID}"], button_data(@api.sent.last)
+
+      @store.items = [item("Appam", OWNER)]
+      press("ask:#{PLAIN_ID}")
+      assert_equal 'Delete "Appam"?', @api.last_text
+      assert_equal ["yes:#{PLAIN_ID}", "no:#{PLAIN_ID}"], button_data(@api.sent.last)
+      assert_empty @store.trashed
+
+      press("yes:#{PLAIN_ID}")
+      assert_equal [PLAIN_ID], @store.trashed
+      assert_equal 7, @api.edited.last[:message_id]
+      assert_includes @api.edited.last[:text], "30 days"
+      @handler.handle(incoming("/categories")) # Desserts had one link, so it is gone
+      refute_includes @api.last_text, "Desserts"
+
+      press("yes:#{PLAIN_ID}") # pressed twice
+      assert_equal MessageHandler::ALREADY_DELETED, @api.edited.last[:text]
+      assert_equal 1, @store.trashed.size
+    end
+
+    def test_no_keeps_the_link
+      @store.items = [item("Appam", OWNER)]
+      press("no:#{PLAIN_ID}")
+      assert_equal "Not deleted.", @api.edited.last[:text]
+      assert_empty @store.trashed
+    end
+
+    def test_nobody_can_delete_the_links_of_others
+      { OWNER => FRIEND, FRIEND => OWNER }.each do |owner, other|
+        @store.items = [item("Appam", owner)]
+        press("ask:#{PLAIN_ID}", from: other)
+        assert_includes @api.last_text, "You can delete only your own links."
+        press("yes:#{PLAIN_ID}", from: other)
+        assert_includes @api.last_text, "You can delete only your own links."
+      end
+      press("yes:#{PLAIN_ID}", from: STRANGER)
+      press("something else")
+      assert_empty @store.trashed
+    end
+
+    def test_reply_with_delete_works_after_a_restart
+      @handler.handle(incoming("https://example.com/a"))
+      saved = @api.sent.last
+      @store.items = [item("Appam", OWNER)]
+      # Telegram sends our message back with its text and links.
+      original = { message_id: 5, date: 0, chat: { id: 10, type: "private" }, **saved.slice(:text, :entities) }
+      new_handler.handle(incoming("/delete", reply_to_message: original))
+      assert_equal 'Delete "Appam"?', @api.last_text
+      assert_equal ["yes:#{PLAIN_ID}", "no:#{PLAIN_ID}"], button_data(@api.sent.last)
+    end
+
+    def test_delete_without_a_saved_message
+      @handler.handle(incoming("/delete"))
+      assert_includes @api.last_text, "Reply with /delete"
+      other = { message_id: 5, date: 0, chat: { id: 10, type: "private" }, text: "Saved: by hand" }
+      @handler.handle(incoming("/delete", reply_to_message: other))
+      assert_includes @api.last_text, "Reply with /delete"
+    end
+
+    def test_lists_have_buttons_only_for_own_links
+      @store.items = [item("A", FRIEND), item("B", OWNER), item("C", OWNER)]
+      @handler.handle(incoming("/recent"))
+      assert_equal [["🗑 2", "🗑 3"]], @api.sent.last.dig(:reply_markup, :inline_keyboard).map { |row| row.map { |b| b[:text] } }
+
+      @store.items = [item("A", FRIEND)]
+      @handler.handle(incoming("/recent"))
+      refute @api.sent.last.key?(:reply_markup)
+    end
+
+    def test_button_data_fits_the_limit_of_telegram
+      [DeleteButtons.for_saved(PAGE_ID), DeleteButtons.confirm(PAGE_ID)].each do |markup|
+        button_data({ reply_markup: markup }).each do |data|
+          assert_operator data.bytesize, :<=, 64
+          assert_equal PLAIN_ID, DeleteButtons.parse(data).last
+        end
+      end
+      ["", nil, "yes:", "yes:#{PLAIN_ID}0", "drop:#{PLAIN_ID}"].each { |data| assert_nil DeleteButtons.parse(data) }
     end
 
     def test_long_answers_are_split

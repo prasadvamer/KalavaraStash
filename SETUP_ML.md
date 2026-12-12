@@ -148,6 +148,19 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 - സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/list Food mine`, `/recent mine`, `/categories mine`
 - ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/list Food @Vamer`, `/search pasta @Vamer`
 
+### Link delete ചെയ്യാൻ
+
+രണ്ട് വഴികളുണ്ട്. രണ്ടിലും delete ചെയ്യുന്നതിന് മുമ്പ് bot `Yes` അല്ലെങ്കിൽ `No` ചോദിക്കും.
+
+- `Saved` message-ന്റെ താഴെയുള്ള **🗑 Delete** button അമർത്തുക. `/list`, `/recent`, `/search` എന്നിവയുടെ താഴെ **🗑 1**, **🗑 2** എന്നിങ്ങനെ buttons കാണാം. List-ലെ അതേ numbers ആണ് ഇവ.
+- `Saved` message-ന് reply ആയി `/delete` അയയ്ക്കുക. ഈ feature വരുന്നതിന് മുമ്പ് save ചെയ്ത links-ന് list-ന്റെ താഴെയുള്ള buttons ഉപയോഗിക്കുക.
+
+ഓരോരുത്തർക്കും സ്വന്തം links മാത്രമേ delete ചെയ്യാൻ കഴിയൂ. Bot-ന്റെ owner-നും അങ്ങനെ തന്നെ.
+
+Delete ചെയ്ത link Notion-ലെ Trash-ലേക്ക് പോകും. 30 ദിവസത്തിനുള്ളിൽ അവിടെ നിന്ന് restore ചെയ്യാം. Restore ചെയ്ത ശേഷം bot-ന് `/refresh` അയയ്ക്കുക.
+
+ഒരു category-യിലെ അവസാനത്തെ link-ഉം delete ചെയ്താൽ bot-ഉം AI-യും ആ category പിന്നെ കാണിക്കില്ല. Notion-ലെ column-ൽ ആ പേര് ഒരു option ആയി ബാക്കി കാണും. വേണ്ടെങ്കിൽ അത് അവിടെ നിന്ന് നേരിട്ട് നീക്കാം.
+
 ## പ്രശ്നങ്ങൾ വന്നാൽ
 
 | കാണുന്നത് | ചെയ്യേണ്ടത് |
