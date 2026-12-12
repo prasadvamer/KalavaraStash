@@ -1,3 +1,5 @@
+require_relative "scope"
+
 module KalavaraStash
   # The buttons that always stay at the bottom of the chat. Pressing one sends its
   # text to the bot like a normal message.
@@ -14,36 +16,44 @@ module KalavaraStash
     ALL_LABELS = [ALL, "● #{ALL}", "○ #{ALL}", "👥 Show all"].freeze
     MINE_LABELS = [MINE, "● #{MINE}", "○ #{MINE}", "👤 Show mine"].freeze
 
-    # In tailored mode the choice is one of the names, or all: for two people and for more.
-    BOTH = "👥 Both".freeze
+    # In tailored mode there is a button for each name. For two people these are switches:
+    # both names have the dot when the user sees the links of both. More people also get
+    # "All of us".
     ALL_OF_US = "👥 All of us".freeze
+    BOTH = "👥 Both".freeze # only on older keyboards
     NAMES_PER_ROW = 3
 
     PAGES = [RECENT, CATEGORIES, SEARCH, HELP].freeze
 
-    def self.all_label(users)
-      return ALL unless users.tailored?
-
-      users.two? ? BOTH : ALL_OF_US
-    end
+    def self.all_label(users) = users.tailored? ? ALL_OF_US : ALL
 
     # What each label of the choice means for this user: { label => user id, or nil for all }
-    def self.scopes(user_id, users)
+    # whose: the current choice
+    def self.scopes(user_id, users, whose)
       scopes = ALL_LABELS.to_h { |label| [label, nil] }.merge(MINE_LABELS.to_h { |label| [label, user_id] })
       return scopes unless users.tailored?
 
       # Both words for all: a phone can still show the keyboard from before a person was added.
       { BOTH => nil, ALL_OF_US => nil, **names(users) }.each { |label, id| [label, "● #{label}", "○ #{label}"].each { |text| scopes[text] = id } }
+      return scopes unless users.two?
+
+      # The dot that the user saw decides, so two quick taps do the same as one.
+      names(users).each do |label, id|
+        scopes["● #{label}"] = Scope.switch(whose, id, users: users, on: false)
+        scopes["○ #{label}"] = Scope.switch(whose, id, users: users, on: true)
+      end
       scopes
     end
 
     # whose: the current choice of this user, a user id or nil for all
     def self.markup(users:, whose:)
       all = "#{whose ? '○' : '●'} #{all_label(users)}"
-      people = names(users).map { |label, id| "#{id == whose ? '●' : '○'} #{label}" } if users.tailored?
+      people = names(users).map do |label, id|
+        "#{id == whose || (users.two? && whose.nil?) ? '●' : '○'} #{label}"
+      end
       rows = [[RECENT, CATEGORIES, SEARCH]]
-      rows += if people.nil? then [[all, "#{whose ? '●' : '○'} #{MINE}", HELP]]
-              elsif users.two? then [[all, *people], [HELP]]
+      rows += if !users.tailored? then [[all, "#{whose ? '●' : '○'} #{MINE}", HELP]]
+              elsif users.two? then [[*people, HELP]]
               else [[all, HELP], *people.each_slice(NAMES_PER_ROW)]
               end
       { keyboard: rows.map { |row| row.map { |label| { text: label } } },

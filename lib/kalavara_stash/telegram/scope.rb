@@ -29,6 +29,14 @@ module KalavaraStash
       raise Error, "I don't know #{words[start]}. Known names: #{known}"
     end
 
+    # For two people there is one switch for each. Turns the one of id on or off.
+    # whose and the result: a user id, or nil for both. Both off means both, too.
+    def self.switch(whose, id, users:, on:)
+      shown = whose ? [whose] : users.known_ids
+      shown = on ? shown | [id] : shown - [id]
+      shown.first if shown.size == 1
+    end
+
     def self.without(words, start, count)
       (words.first(start) + words.drop(start + count)).join(" ")
     end

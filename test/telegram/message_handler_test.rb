@@ -527,7 +527,7 @@ module KalavaraStash
         say("/start", from: id)
         start = @api.last_text
         assert start.start_with?("Hi #{name}! 👋\n\nKalavaraStash for Person A & Person B\n")
-        assert_includes start, "👥 Both, 👤 Person A or 👤 Person B - whose links you see."
+        assert_includes start, "👤 Person A and 👤 Person B - tap a name to turn their links on or off. With both off, you see both. ● marks your choice."
         assert_includes start, "/search pasta @#{other}\n"
         assert_includes start, "📌 for the link of #{other}."
         assert_includes start, "You and #{other} share the same categories."
@@ -539,25 +539,74 @@ module KalavaraStash
       end
     end
 
-    def test_tailored_keyboard_chooses_both_or_one_person
+    BOTH_ON = ["● 👤 Person A", "● 👤 Person B", "❓ Help"].freeze
+    ONLY_A = ["● 👤 Person A", "○ 👤 Person B", "❓ Help"].freeze
+    ONLY_B = ["○ 👤 Person A", "● 👤 Person B", "❓ Help"].freeze
+
+    # Taps a button, then checks the answer, the dots and what the next list shows.
+    def assert_tap(label, whose, answer, row, from: OWNER)
+      say(label, from: from)
+      assert_equal answer, @api.last_text, label
+      assert_equal row, bottom_labels[1], label
+      say("🕒 Recent", from: from)
+      assert_equal [:latest, whose], @store.calls.last, label
+    end
+
+    def test_two_buttons_show_three_states
       tailored_mode
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"], ["❓ Help"]],
-                   bottom_labels
-      [["○ 👤 Person B", FRIEND, "👤 Now showing only links from Person B.", ["○ 👥 Both", "○ 👤 Person A", "● 👤 Person B"]],
-       ["○ 👤 Person A", OWNER, "👤 Now showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]],
-       ["● 👤 Person A", OWNER, "👤 Already showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]],
-       ["○ 👥 Both", nil, "👥 Now showing links from both of you.", ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"]],
-       ["○ 👤 Mine", OWNER, "👤 Now showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]], # an old keyboard
-       ["○ 👥 All", nil, "👥 Now showing links from both of you.", ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"]]]
-        .each do |label, whose, answer, row|
-        say(label)
-        assert_equal answer, @api.last_text
-        assert_equal row, bottom_labels[1]
-        say("🕒 Recent")
-        assert_equal [:latest, whose], @store.calls.last
-      end
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], BOTH_ON], bottom_labels
+      say("🕒 Recent")
+      assert_equal [:latest, nil], @store.calls.last # it starts with both
+
+      both = "👥 Now showing links from both of you."
+      mine = "👤 Now showing only your links."
+      other = "👤 Now showing only links from Person B."
+      [["● 👤 Person A", FRIEND, other, ONLY_B], # A off
+       ["○ 👤 Person A", nil, both, BOTH_ON],    # A on again
+       ["● 👤 Person B", OWNER, mine, ONLY_A],   # B off
+       ["○ 👤 Person B", nil, both, BOTH_ON],    # B on again
+       ["● 👤 Person A", FRIEND, other, ONLY_B],
+       ["● 👤 Person B", nil, both, BOTH_ON],    # the last one off: both
+       ["● 👤 Person B", OWNER, mine, ONLY_A],
+       ["● 👤 Person A", nil, both, BOTH_ON]].each { |tap| assert_tap(*tap) }
       assert_empty @store.saved
+    end
+
+    def test_two_quick_taps_do_the_same_as_one
+      tailored_mode
+      say("● 👤 Person A")
+      assert_tap("● 👤 Person A", FRIEND, "👤 Already showing only links from Person B.", ONLY_B)
+      say("○ 👤 Person A")
+      assert_tap("○ 👤 Person A", nil, "👥 Already showing links from both of you.", BOTH_ON)
+    end
+
+    def test_each_person_has_an_own_choice
+      tailored_mode
+      say("● 👤 Person B") # A sees only A
+      say("/help", from: FRIEND)
+      assert_equal BOTH_ON, bottom_labels[1]
+      assert_tap("● 👤 Person A", FRIEND, "👤 Now showing only your links.", ONLY_B, from: FRIEND)
+      say("/help")
+      assert_equal ONLY_A, bottom_labels[1]
+    end
+
+    def test_typed_words_do_not_move_the_dots
+      tailored_mode
+      say("● 👤 Person B")
+      ["/recent both", "/recent all", "/recent @Person B", "/search pasta both"].each do |text|
+        say(text)
+        refute_equal OWNER, @store.calls.last.last, text
+        say("/help")
+        assert_equal ONLY_A, bottom_labels[1], text
+      end
+    end
+
+    def test_older_keyboards_still_work_for_two
+      tailored_mode
+      assert_tap("○ 👤 Mine", OWNER, "👤 Now showing only your links.", ONLY_A)
+      assert_tap("○ 👥 Both", nil, "👥 Now showing links from both of you.", BOTH_ON)
+      assert_tap("● 👥 All", nil, "👥 Already showing links from both of you.", BOTH_ON)
     end
 
     def test_tailored_names_everywhere

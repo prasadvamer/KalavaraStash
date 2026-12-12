@@ -2,6 +2,7 @@ require "digest"
 require_relative "bottom_keyboard"
 require_relative "delete_buttons"
 require_relative "numbers"
+require_relative "scope"
 require_relative "../revisits/revisit_buttons"
 require_relative "../categorizer/taxonomy"
 
@@ -141,10 +142,11 @@ module KalavaraStash
     end
 
     # "👥 All", "Prasad", "Vamer": whose links to show. Not needed for a single user.
-    # Tailored mode has another word for "👥 All".
+    # Tailored mode has another word for "👥 All", or no such button for two people.
     def people(target, user_id)
       ids = @users.known_ids
       return [] if ids.size < 2
+      return [two_people(target, user_id, ids)] if @users.two?
 
       all = BottomKeyboard.all_label(@users)
       buttons = [nil, *ids].map do |id|
@@ -152,6 +154,14 @@ module KalavaraStash
         id == user_id ? { text: "✓ #{label}", callback_data: "none" } : button(label, target, id)
       end
       buttons.each_slice(4).to_a
+    end
+
+    # "✓ A", "✓ B" is both. Switches, like the buttons at the bottom of the chat.
+    def two_people(target, user_id, ids)
+      ids.map do |id|
+        shown = user_id.nil? || user_id == id
+        button("#{'✓ ' if shown}#{@users.name(id)}", target, Scope.switch(user_id, id, users: @users, on: !shown))
+      end
     end
 
     def pager(target, user_id, page, more:)

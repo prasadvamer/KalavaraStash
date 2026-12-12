@@ -39,6 +39,8 @@ module KalavaraStash
     def test_tailored
       users = tailored("111,222", "111:Person A,222:Person B")
       assert users.tailored?
+      assert users.two?
+      refute Users.new(allowed_ids: [1, 2]).two? # only in tailored mode
       assert_equal "Person A & Person B", users.all_names
       assert_equal ["Person B"], users.other_names(111)
       assert_equal ["Person A"], users.other_names(222)

@@ -141,7 +141,7 @@ module KalavaraStash
       return run_command(chat_id, message.from.id, command, args) if command
       return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::PAGES.include?(text)
 
-      scopes = BottomKeyboard.scopes(message.from.id, @users)
+      scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
       return choose_scope(chat_id, message.from.id, scopes[text]) if scopes.key?(text)
       return if asked_date && answer_date(chat_id, message, text, asked_date)
 
@@ -194,10 +194,12 @@ module KalavaraStash
 
       others = @users.other_names(user_id)
       names = @users.allowed_names.map { |name| "👤 #{name}" }
-      choice = Users.join([BottomKeyboard.all_label(@users), *names], "or")
+      choice = if @users.two? then "#{names.join(' and ')} - tap a name to turn their links on or off. With both off, you see both."
+               else "#{Users.join([BottomKeyboard.all_label(@users), *names], 'or')} - whose links you see."
+               end
       format(HELP_TEMPLATE, title: "KalavaraStash for #{@users.all_names}", all: @users.two? ? "both" : "all",
                             name: others.first, other: Users.join(others, "or"),
-                            choice: "#{choice} - whose links you see.",
+                            choice: choice,
                             sharing: "#{Users.join(['You', *others], 'and')} share the same categories.")
     end
 

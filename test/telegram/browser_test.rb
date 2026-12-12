@@ -95,11 +95,18 @@ module KalavaraStash
 
       view = @browser.search("a", user_id: nil, viewer: ME)
       assert_equal "Results for \"a\" (Person A & Person B)", view.text.lines.first.chomp
-      assert_equal ["✓ 👥 Both", "Person A", "Person B"], labels(view).first
-      other = tap(view, "Person B")
-      assert_equal "Results for \"a\" (only Person B)", other.text.lines.first.chomp
-      assert_equal view, tap(other, "👥 Both")
-      assert_equal "Results for \"a\" (only mine)", tap(other, "Person A").text.lines.first.chomp
+      assert_equal ["✓ Person A", "✓ Person B"], labels(view).first
+
+      only_b = tap(view, "✓ Person A") # turns A off
+      assert_equal "Results for \"a\" (only Person B)", only_b.text.lines.first.chomp
+      assert_equal ["Person A", "✓ Person B"], labels(only_b).first
+      only_a = tap(view, "✓ Person B")
+      assert_equal "Results for \"a\" (only mine)", only_a.text.lines.first.chomp
+      assert_equal ["✓ Person A", "Person B"], labels(only_a).first
+      assert_equal view, tap(only_b, "Person A")  # both on
+      assert_equal view, tap(only_b, "✓ Person B") # both off
+      assert_equal view, tap(only_a, "Person B")
+      assert_equal view, @browser.open("find:0:0", viewer: ME, text: view.text) # the older button "👥 Both"
     end
 
     def test_tailored_mode_for_three

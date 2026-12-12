@@ -30,7 +30,8 @@ module KalavaraStash
 
     def tailored? = @tailored
 
-    def two? = @allowed_ids.size == 2
+    # Tailored mode for exactly two people has its own buttons, see BottomKeyboard.
+    def two? = tailored? && @allowed_ids.size == 2
 
     # "Person A & Person B" or "Person A, Person B & Person C"
     def all_names = self.class.join(allowed_names, "&")

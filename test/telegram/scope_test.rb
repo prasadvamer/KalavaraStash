@@ -53,6 +53,17 @@ module KalavaraStash
       assert_equal [2, "Food"], parse("Food @person b")
     end
 
+    def test_switch
+      users = Users.new(allowed_ids: [1, 2], names: { 1 => "Person A", 2 => "Person B" }, tailored: true)
+      # [what is shown, switch of, on] => what is shown then
+      { [nil, 1, false] => 2, [nil, 2, false] => 1, # one off: the other one stays
+        [1, 2, true] => nil, [2, 1, true] => nil,   # both on
+        [1, 1, false] => nil, [2, 2, false] => nil, # both off
+        [nil, 1, true] => nil, [1, 1, true] => 1, [2, 1, false] => 2 }.each do |(whose, id, on), result| # no change
+        assert_equal [result], [Scope.switch(whose, id, users: users, on: on)], [whose, id, on].inspect
+      end
+    end
+
     def test_two_people_with_the_same_name
       @users = Users.new(allowed_ids: [1, 2], names: { 1 => "Vamer", 2 => "vamer" })
       assert_includes assert_raises(Scope::Error) { parse("@Vamer") }.message, "More than one person"

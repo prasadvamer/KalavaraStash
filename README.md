@@ -63,7 +63,12 @@ For a bot that is tailored for a few people, 2 or more. The texts and buttons th
 
 With fewer than two ids, or when a name is missing or used twice, the bot does not start and the log says what to change. Find your ids with `/myid` before you turn it on.
 
-The buttons at the bottom are one for each name, and **👥 Both** (two people) or **👥 All of us** (more people), instead of **👥 All** and **👤 Mine**. In commands, `both` means the same as `all`.
+The buttons at the bottom change too, instead of **👥 All** and **👤 Mine**:
+
+- **Two people:** one button for each name. A ● on both names means that you see the links of both, and that is how it starts. Tap a name to turn the links of that person off, and tap it again to turn them on. When you turn off the last one, you see both again.
+- **More people:** one button for each name, and **👥 All of us**.
+
+The names under a list work in the same way, with a ✓. In commands, `both` means the same as `all`.
 
 ## Choosing the AI
 
