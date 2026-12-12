@@ -1,0 +1,89 @@
+# KalavaraStash: entry point. Start it with: docker compose up
+#
+# The bot can receive messages in two ways:
+#   - long polling: the bot keeps asking Telegram "anything new?" (local use)
+#   - webhook:      Telegram calls our web server (used on Render)
+
+$stdout.sync = true # show log lines immediately
+
+require "logger"
+require "telegram/bot"
+require_relative "lib/kalavara_stash/claude_classifier"
+require_relative "lib/kalavara_stash/message_handler"
+require_relative "lib/kalavara_stash/metadata"
+require_relative "lib/kalavara_stash/notion_store"
+require_relative "lib/kalavara_stash/taxonomy"
+require_relative "lib/kalavara_stash/webhook_server"
+
+REQUIRED = %w[TELEGRAM_BOT_TOKEN ANTHROPIC_API_KEY NOTION_TOKEN NOTION_DATABASE_ID].freeze
+
+# Read an environment variable; treat an empty one as missing.
+def env(name)
+  value = ENV[name].to_s.strip
+  value.empty? ? nil : value
+end
+
+missing = REQUIRED.reject { |name| env(name) }
+abort "Missing settings: #{missing.join(', ')}. Fill them in (see .env.example)." if missing.any?
+
+logger = Logger.new($stdout, progname: "KalavaraStash")
+token = env("TELEGRAM_BOT_TOKEN")
+
+# A long-polling request stays open for 20 seconds, so allow a bit more than that.
+Telegram::Bot.configure { |config| config.connection_timeout = 30 }
+# We only need normal messages (not edits, reactions and so on).
+bot = Telegram::Bot::Client.new(token, allowed_updates: ["message"])
+
+begin
+  store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_DATABASE_ID"))
+  store.connect
+  taxonomy = KalavaraStash::Taxonomy.new(store.category_pairs)
+rescue KalavaraStash::NotionStore::Error => e
+  abort "Could not open the Notion database. #{e.message}"
+end
+logger.info("Connected to Notion: #{taxonomy.size} categories")
+
+allowed_ids = env("ALLOWED_USER_IDS").to_s.split(",").map(&:to_i)
+logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") if allowed_ids.empty?
+
+handler = KalavaraStash::MessageHandler.new(
+  api: bot.api,
+  store: store,
+  taxonomy: taxonomy,
+  metadata: KalavaraStash::Metadata.new(youtube_api_key: env("YOUTUBE_API_KEY")),
+  classifier: KalavaraStash::ClaudeClassifier.new(
+    api_key: env("ANTHROPIC_API_KEY"),
+    model: env("CLAUDE_MODEL") || "claude-haiku-5-5"
+  ),
+  allowed_ids: allowed_ids,
+  logger: logger
+)
+
+# Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
+webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")
+
+if webhook_url
+  KalavaraStash::WebhookServer.new(
+    api: bot.api, token: token, public_url: webhook_url,
+    port: (env("PORT") || 10_000).to_i, handler: handler, logger: logger
+  ).start
+else
+  begin
+    # Telegram refuses long polling while a webhook is set, so remove it first.
+    bot.api.delete_webhook
+    logger.info("Long polling started. Send the bot a link!")
+    bot.listen { |message| handler.handle(message) }
+  rescue Telegram::Bot::Exceptions::ResponseError => e
+    abort "Telegram rejected TELEGRAM_BOT_TOKEN. Check it in .env." if [401, 404].include?(e.error_code)
+    # Telegram had a temporary problem: wait a little and continue.
+    logger.error("Telegram error #{e.error_code}, retrying in 5 seconds")
+    sleep 5
+    retry
+  rescue Faraday::Error => e
+    logger.error("Cannot reach Telegram (#{e.class}), retrying in 5 seconds")
+    sleep 5
+    retry
+  rescue Interrupt
+    logger.info("Stopped")
+  end
+end

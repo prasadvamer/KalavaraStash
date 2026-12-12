@@ -1,0 +1,22 @@
+# Render Blueprint: describes the free web service that runs the bot.
+services:
+  - type: web
+    name: kalavarastash
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      # "sync: false" means Render asks you for the value. Nothing secret is in git.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ALLOWED_USER_IDS
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: NOTION_TOKEN
+        sync: false
+      - key: NOTION_DATABASE_ID
+        sync: false
+      - key: CLAUDE_MODEL
+        value: claude-haiku-5-5
+      # Optional: add YOUTUBE_API_KEY in the Render dashboard if you have one.
