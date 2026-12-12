@@ -100,7 +100,7 @@ docker compose up
 
 1. Friend Telegram-ൽ നിങ്ങളുടെ bot തുറന്ന് `/myid` അയയ്ക്കണം. കിട്ടുന്ന number നിങ്ങൾക്ക് തരണം.
 2. ആ number `.env`-ൽ `ALLOWED_USER_IDS`-ൽ comma ഇട്ട് ചേർക്കുക. നിങ്ങളുടെ സ്വന്തം id ആദ്യം തന്നെ വയ്ക്കുക. ഉദാഹരണം: `ALLOWED_USER_IDS=123456,789012`
-3. വേണമെങ്കിൽ പേരുകളും കൊടുക്കാം: `USER_NAMES=123456:Prasad,789012:Vamer`. കൊടുത്തില്ലെങ്കിൽ Telegram-ലെ first name ഉപയോഗിക്കും. രണ്ടുപേർക്ക് ഒരേ പേരാണെങ്കിൽ ഇവിടെ വ്യത്യസ്ത പേരുകൾ കൊടുക്കുക.
+3. വേണമെങ്കിൽ പേരുകളും കൊടുക്കാം: `USER_NAMES=123456:Person A,789012:Person B`. കൊടുത്തില്ലെങ്കിൽ Telegram-ലെ first name ഉപയോഗിക്കും. രണ്ടുപേർക്ക് ഒരേ പേരാണെങ്കിൽ ഇവിടെ വ്യത്യസ്ത പേരുകൾ കൊടുക്കുക.
 4. Ctrl+C അമർത്തി bot നിർത്തി, `docker compose up` വീണ്ടും run ചെയ്യുക.
 
 `Saved by ID` ഇല്ലാത്ത പഴയ links `ALLOWED_USER_IDS`-ലെ ആദ്യത്തെ id-യുടേതായി കണക്കാക്കും.
@@ -176,7 +176,7 @@ Commands അയച്ചാലും buttons അമർത്തുമ്പോ�
 
 - സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/categories mine`, `/categories Food mine`, `/recent mine`
 - എല്ലാവരുടെയും links കാണാൻ `all` ചേർക്കുക: `/recent all`
-- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/categories Food @Vamer`, `/search pasta @Vamer`
+- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/categories Food @Person B`, `/search pasta @Person B`
 
 ### Revisits
 

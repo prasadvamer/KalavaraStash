@@ -141,7 +141,7 @@ module KalavaraStash
       "#{title} (#{whose})"
     end
 
-    # "👥 All", "Prasad", "Vamer": whose links to show. Not needed for a single user.
+    # "👥 All", "PersonA", "PersonB": whose links to show. Not needed for a single user.
     # Tailored mode has another word for "👥 All", or no such button for two people.
     def people(target, user_id)
       ids = @users.known_ids

@@ -29,7 +29,7 @@ module KalavaraStash
       @store = ListStore.new
       @store.items = [item("Payasam", "Recipes", "Desserts", ME), item("Sambar", "Recipes", "Curries", FRIEND),
                       item("Munnar", "Travel", "Kerala", FRIEND)]
-      @users = Users.new(allowed_ids: [ME, FRIEND], names: { ME => "Prasad", FRIEND => "Vamer" })
+      @users = Users.new(allowed_ids: [ME, FRIEND], names: { ME => "PersonA", FRIEND => "PersonB" })
       @browser = new_browser
     end
 
@@ -58,10 +58,10 @@ module KalavaraStash
       assert_equal [["All in Recipes (2)"], ["Curries (1)", "Desserts (1)"], ["⬅ Categories"]], labels(view)
 
       links = tap(view, "Desserts (1)")
-      assert_equal "Recipes > Desserts (everyone)\n\n1️⃣ Payasam — Prasad\nRecipes > Desserts\nhttps://example.com", links.text
-      assert_equal [["✓ 👥 All", "Prasad", "Vamer"], ["🗑 1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
+      assert_equal "Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\nRecipes > Desserts\nhttps://example.com", links.text
+      assert_equal [["✓ 👥 All", "PersonA", "PersonB"], ["🗑 1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
 
-      assert_includes tap(view, "All in Recipes (2)").text, "2️⃣ Sambar — Vamer"
+      assert_includes tap(view, "All in Recipes (2)").text, "2️⃣ Sambar — PersonB"
       assert_equal view, tap(links, "⬅ Recipes")
       assert_includes tap(links, "⬅ Categories").text, "Categories (everyone)"
     end
@@ -73,13 +73,13 @@ module KalavaraStash
 
     def test_person_buttons
       view = @browser.links("Recipes", user_id: nil, viewer: ME)
-      friend = tap(view, "Vamer")
-      assert_equal "Recipes (only Vamer)", friend.text.lines.first.chomp
+      friend = tap(view, "PersonB")
+      assert_equal "Recipes (only PersonB)", friend.text.lines.first.chomp
       refute_includes friend.text, "Payasam"
-      assert_equal ["👥 All", "Prasad", "✓ Vamer"], labels(friend).first
+      assert_equal ["👥 All", "PersonA", "✓ PersonB"], labels(friend).first
       refute_includes labels(friend).flatten, "🗑 1️⃣" # not my link
-      assert_equal "Recipes (only mine)", tap(friend, "Prasad").text.lines.first.chomp
-      assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of Vamer
+      assert_equal "Recipes (only mine)", tap(friend, "PersonA").text.lines.first.chomp
+      assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of PersonB
     end
 
     def test_no_person_buttons_for_a_single_user
@@ -125,7 +125,7 @@ module KalavaraStash
 
       second = tap(first, "Next ▶")
       assert_equal "Latest links (everyone), page 2", second.text.lines.first.chomp
-      assert_includes second.text, "1️⃣1️⃣ Link 11 — Prasad"
+      assert_includes second.text, "1️⃣1️⃣ Link 11 — PersonA"
       assert_includes labels(second), ["◀ Back", "Next ▶"]
       assert_includes labels(second).flatten, "🗑 2️⃣0️⃣"
 
@@ -147,9 +147,9 @@ module KalavaraStash
       @store.items = (1..11).map { |number| item("#{word} #{number}", "Recipes", "Desserts", FRIEND) }
       view = tap(@browser.search(word, user_id: nil, viewer: ME), "Next ▶")
       assert_includes view.text, "#{word} 11"
-      view = tap(view, "Prasad")
+      view = tap(view, "PersonA")
       assert_equal "Results for \"#{word}\" (only mine): nothing found.", view.text
-      assert_includes tap(view, "Vamer").text, "#{word} 1"
+      assert_includes tap(view, "PersonB").text, "#{word} 1"
     end
 
     def test_old_buttons

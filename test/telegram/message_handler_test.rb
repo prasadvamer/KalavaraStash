@@ -85,7 +85,7 @@ module KalavaraStash
       @handler = new_handler
     end
 
-    def new_handler(users: Users.new(allowed_ids: [OWNER, FRIEND], names: { OWNER => "Prasad" }))
+    def new_handler(users: Users.new(allowed_ids: [OWNER, FRIEND], names: { OWNER => "PersonA" }))
       MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([["Recipes", "Desserts"]]),
                          metadata: Metadata.new(http: @http), categorizer: @categorizer,
                          users: users, logger: Logger.new(nil))
@@ -166,7 +166,7 @@ module KalavaraStash
     def test_saving_records_the_user
       @handler.handle(incoming("https://example.com/a"))
       @handler.handle(incoming("https://example.com/b", from: FRIEND))
-      assert_equal [["Prasad", OWNER], ["Test", FRIEND]], @store.saved.map { |link| link.values_at(:saved_by, :saved_by_id) }
+      assert_equal [["PersonA", OWNER], ["Test", FRIEND]], @store.saved.map { |link| link.values_at(:saved_by, :saved_by_id) }
     end
 
     def test_lists_show_everyone_by_default_with_names
@@ -174,19 +174,19 @@ module KalavaraStash
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
       @handler.handle(incoming("/categories recipes desserts"))
       assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
-      assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1️⃣ Payasam — Prasad\n")
+      assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\n")
       assert_includes @api.last_text, "2️⃣ Halwa — Test\n"
     end
 
     def test_scopes_reach_the_store
       { "/recent mine" => [:latest, FRIEND],
         "/recent" => [:latest, nil],
-        "/categories Recipes desserts @prasad" => [:in_category, "Recipes", "Desserts", OWNER],
-        "/search @Prasad rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
+        "/categories Recipes desserts @persona" => [:in_category, "Recipes", "Desserts", OWNER],
+        "/search @PersonA rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
         @handler.handle(incoming(text, from: FRIEND))
         assert_equal call, @store.calls.last, text
       end
-      assert_equal "Results for \"rice pudding\" (only Prasad): nothing found.", @api.last_text
+      assert_equal "Results for \"rice pudding\" (only PersonA): nothing found.", @api.last_text
     end
 
     def test_categories_are_counted_per_person
@@ -204,13 +204,13 @@ module KalavaraStash
 
     def test_unknown_name
       @handler.handle(incoming("/recent @Binu"))
-      assert_equal "I don't know @Binu. Known names: @Prasad, @User 3", @api.last_text
+      assert_equal "I don't know @Binu. Known names: @PersonA, @User 3", @api.last_text
       assert_empty @store.calls
     end
 
     def test_who
       @handler.handle(incoming("/who", from: FRIEND))
-      assert_equal "Who uses this bot:\n• Prasad\n• Test", @api.last_text
+      assert_equal "Who uses this bot:\n• PersonA\n• Test", @api.last_text
       @handler.handle(incoming("/who", from: STRANGER))
       assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
     end
@@ -396,7 +396,7 @@ module KalavaraStash
     def test_search_comes_before_an_open_question
       say("https://www.instagram.com/reel/ABC/")
       assert bottom_labels # the question keeps the buttons visible
-      say("/search @Prasad")
+      say("/search @PersonA")
       say("pasta")
       assert_equal [:search, "pasta", OWNER], @store.calls.last
       say("appam recipe") # still the answer about the link
@@ -411,7 +411,7 @@ module KalavaraStash
       data = button_data(@api.edited.last)
       press(data[1])
       assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
-      assert_includes @api.edited.last[:text], "1️⃣ Payasam — Prasad"
+      assert_includes @api.edited.last[:text], "1️⃣ Payasam — PersonA"
       assert_equal 1, @api.sent.size
     end
 
@@ -531,7 +531,7 @@ module KalavaraStash
         assert_includes start, "/search pasta @#{other}\n"
         assert_includes start, "📌 for the link of #{other}."
         assert_includes start, "You and #{other} share the same categories."
-        refute_match(/everyone|somebody else|Vamer|%\{/i, start)
+        refute_match(/everyone|somebody else|PersonB|%\{/i, start)
 
         say("/help", from: id)
         assert start.end_with?(@api.last_text)

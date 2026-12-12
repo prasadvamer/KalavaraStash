@@ -5,7 +5,7 @@ require_relative "../../lib/kalavara_stash/users"
 module KalavaraStash
   class ScopeTest < Minitest::Test
     def setup
-      @users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "Prasad", 2 => "Vamer", 3 => "Vamer Kumar" })
+      @users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "PersonA", 2 => "PersonB", 3 => "PersonB Kumar" })
     end
 
     # Returns [user id, remaining text]. The sender is user 1.
@@ -20,7 +20,7 @@ module KalavaraStash
     def test_scope_words_win_over_the_default
       assert_equal [1, "Food"], parse("Food", default: 1)
       assert_equal [nil, "Food"], parse("Food all", default: 1)
-      assert_equal [2, "Food"], parse("Food @Vamer", default: 1)
+      assert_equal [2, "Food"], parse("Food @PersonB", default: 1)
     end
 
     def test_mine
@@ -30,17 +30,17 @@ module KalavaraStash
     end
 
     def test_name
-      assert_equal [2, "Web Development"], parse("Web Development @vamer")
-      assert_equal [2, "Web Development"], parse("@Vamer Web Development")
+      assert_equal [2, "Web Development"], parse("Web Development @personb")
+      assert_equal [2, "Web Development"], parse("@PersonB Web Development")
     end
 
     def test_name_with_a_space
-      assert_equal [3, "Food Soups"], parse("Food @vamer kumar Soups")
+      assert_equal [3, "Food Soups"], parse("Food @personb kumar Soups")
     end
 
     def test_unknown_name_lists_the_known_ones
       error = assert_raises(Scope::Error) { parse("Food @Binu") }
-      assert_equal "I don't know @Binu. Known names: @Prasad, @Vamer, @Vamer Kumar", error.message
+      assert_equal "I don't know @Binu. Known names: @PersonA, @PersonB, @PersonB Kumar", error.message
     end
 
     def test_both_is_a_scope_word_only_in_tailored_mode
@@ -65,8 +65,8 @@ module KalavaraStash
     end
 
     def test_two_people_with_the_same_name
-      @users = Users.new(allowed_ids: [1, 2], names: { 1 => "Vamer", 2 => "vamer" })
-      assert_includes assert_raises(Scope::Error) { parse("@Vamer") }.message, "More than one person"
+      @users = Users.new(allowed_ids: [1, 2], names: { 1 => "PersonB", 2 => "personb" })
+      assert_includes assert_raises(Scope::Error) { parse("@PersonB") }.message, "More than one person"
     end
   end
 end

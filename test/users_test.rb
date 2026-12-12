@@ -5,9 +5,9 @@ require_relative "../lib/kalavara_stash/users"
 module KalavaraStash
   class UsersTest < Minitest::Test
     def test_reads_the_settings
-      users = Users.from_settings("ALLOWED_USER_IDS" => "111, 222,", "USER_NAMES" => "111:Prasad, 222: Vamer Kumar ,broken")
+      users = Users.from_settings("ALLOWED_USER_IDS" => "111, 222,", "USER_NAMES" => "111:PersonA, 222: PersonB Kumar ,broken")
       assert_equal 111, users.owner_id
-      assert_equal ["Prasad", "Vamer Kumar"], users.allowed_names
+      assert_equal ["PersonA", "PersonB Kumar"], users.allowed_names
       assert users.allowed?(222)
       refute users.allowed?(333)
     end
@@ -19,10 +19,10 @@ module KalavaraStash
     end
 
     def test_telegram_name_is_used_only_without_a_configured_name
-      users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "Prasad" })
+      users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "PersonA" })
       users.seen(1, "PK")
-      users.seen(2, "Vamer")
-      assert_equal ["Prasad", "Vamer", "User 3"], users.allowed_names
+      users.seen(2, "PersonB")
+      assert_equal ["PersonA", "PersonB", "User 3"], users.allowed_names
     end
 
     def test_learns_names_from_saved_links

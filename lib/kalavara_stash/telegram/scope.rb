@@ -7,7 +7,7 @@ module KalavaraStash
 
     # Takes the scope word out of the text, wherever it is. Returns the user id (nil for
     # everyone) and the rest of the text:
-    #   "web development @Vamer" -> [id of Vamer, "web development"]
+    #   "web development @PersonB" -> [id of PersonB, "web development"]
     # default: used when there is no scope word.
     def self.parse(text, users:, user_id:, default: nil)
       words = text.split

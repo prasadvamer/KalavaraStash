@@ -53,7 +53,7 @@ module KalavaraStash
       assert_equal({ and: [{ property: "Category", select: { equals: "Food" } },
                            { property: "Sub-category", select: { equals: "Soups" } }, OWNER_FILTER] }, last_body[:filter])
 
-      @store.answers = [{ "results" => [page("Old"), page("New", saved_by: "Vamer", id: "222")] }]
+      @store.answers = [{ "results" => [page("Old"), page("New", saved_by: "PersonB", id: "222")] }]
       assert_equal [OWNER, FRIEND], @store.latest.map(&:saved_by_id)
     end
 
@@ -88,10 +88,10 @@ module KalavaraStash
     def test_save_records_the_user
       @store.answers = [{ "id" => "new-page" }]
       page_id = @store.save(title: "T", url: "https://example.com", category: "Food", subcategory: "Soups", platform: "Web",
-                            summary: "", tags: [], thumbnail: nil, note: "", saved_by: "Vamer", saved_by_id: FRIEND)
+                            summary: "", tags: [], thumbnail: nil, note: "", saved_by: "PersonB", saved_by_id: FRIEND)
       assert_equal "new-page", page_id
       properties = last_body[:properties]
-      assert_equal({ select: { name: "Vamer" } }, properties["Saved by"])
+      assert_equal({ select: { name: "PersonB" } }, properties["Saved by"])
       assert_equal({ rich_text: [{ text: { content: "222" } }] }, properties["Saved by ID"])
     end
 
@@ -103,7 +103,7 @@ module KalavaraStash
 
     def test_find_knows_the_owner
       connect
-      @store.answers = [page("Old"), page("New", saved_by: "Vamer", id: "222")]
+      @store.answers = [page("Old"), page("New", saved_by: "PersonB", id: "222")]
       assert_equal [OWNER, FRIEND], [@store.find("a"), @store.find("b")].map(&:saved_by_id)
       assert_equal "/pages/b", @store.requests.last[:path]
     end

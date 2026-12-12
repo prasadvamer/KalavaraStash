@@ -1,8 +1,10 @@
 # KalavaraStash
 
-A personal Telegram bot that saves and sorts your links. *Kalavara* (കലവറ) is Malayalam for "store room".
+> A shared storehouse for everything worth coming back to. Drop it into Telegram, KalavaraStash sorts it into Notion, and brings it back when it's time to revisit. Made for a few people, tailored to each of them.
 
-Send a link (Instagram, YouTube or any website) to your own Telegram bot. The bot reads what the link is about, an AI picks a category and sub-category, and the link is saved in a Notion database.
+🏺 **"I'll check it later", but for real this time.** A Telegram storeroom for you and your people, sorted by AI, kept in Notion, with a nudge when it's time to come back.
+
+A recipe for Sunday, a video you want to finish, an article, a place to visit: send it to your own Telegram bot before it gets lost in a chat.
 
 ```
 You:  https://www.instagram.com/reel/... try this on Sunday
@@ -10,9 +12,22 @@ Bot:  Saved: Recipes > Breakfast Dishes
       How to make soft appam with rice and coconut milk.
 ```
 
-Nothing is installed on your computer except Docker: Ruby and all gems live inside the container. A Malayalam setup guide is in [SETUP_ML.md](SETUP_ML.md).
+🏺 **Your kalavara (കലവറ, "storeroom") for everything worth keeping.** Toss it into Telegram, AI finds the right shelf, Notion keeps it safe, and it comes back to you on the day you choose. The name is Malayalam.
+
+- **It sorts for you.** The bot reads what you sent, and an AI finds the right category and sub-category, or makes a new one. A summary and tags come with it.
+- **It brings things back.** Choose a day, and the bot sends it to you again. See [Revisits](#revisits).
+- **It is shared.** Everybody puts things into the same storehouse, and you can see who saved what. In [tailored mode](#tailored-mode) the bot speaks to each of you by name.
+- **It stays yours.** Everything is in your own Notion database.
+
+### What you can save today
+
+Anything that has a link: Instagram posts and reels, YouTube videos and any website. Write a few words next to the link and they are saved as a note, which you can search later. A message can contain more than one link. When the bot cannot read a page, it asks you what it is about.
+
+Text without a link, photos and files are not saved yet.
 
 ## Setup
+
+Nothing is installed on your computer except Docker: Ruby and all gems live inside the container. A Malayalam setup guide is in [SETUP_ML.md](SETUP_ML.md).
 
 1. **Telegram:** talk to [@BotFather](https://t.me/BotFather), send `/newbot`, name it `KalavaraStash`, copy the token.
 2. **AI:** choose one from the table in [Choosing the AI](#choosing-the-ai) and create its key.
@@ -29,6 +44,7 @@ Nothing is installed on your computer except Docker: Ruby and all gems live insi
    ```
 
    Fill in `.env`. You can leave `ALLOWED_USER_IDS` empty for now.
+5. **Tailored mode:** it is turned on in `config/features.yml`, and then the bot does not start without ids and names. Set `tailored_mode: false` until you have them. If you use the bot alone, keep it on `false`. See [Tailored mode](#tailored-mode).
 
 ## Run it locally
 
@@ -40,13 +56,13 @@ Send `/myid` to your bot, put the number in `ALLOWED_USER_IDS` in `.env`, stop w
 
 ## Several users
 
-Friends and family can use the same bot. Everybody saves into the same Notion database and shares one category tree. Every user can see all saved links and who saved them.
+Your partner, family or friends can use the same storehouse. Everybody saves into the same Notion database and shares one category tree. Every user can see everything that was saved, and by whom.
 
 To add somebody:
 
 1. They open your bot and send `/myid`.
 2. Add the number to `ALLOWED_USER_IDS` in `.env`, separated by a comma. Keep your own id first.
-3. Optional: give them a name with `USER_NAMES`, for example `USER_NAMES=123456:Prasad,789012:Vamer`. Without it the bot uses their first name from Telegram. Give two people with the same first name different names here.
+3. Optional: give them a name with `USER_NAMES`, for example `USER_NAMES=111:Person A,222:Person B`. Without it the bot uses their first name from Telegram. Give two people with the same first name different names here.
 4. Stop the bot with Ctrl+C and run `docker compose up` again.
 
 The bot stores the name in the Notion column `Saved by` and the Telegram user id in `Saved by ID`. It adds both columns itself. Filters use the id, so a changed name does no harm.
@@ -133,7 +149,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 |---|---|---|
 | `mine` | Only your links | `/categories Food mine`, `/recent mine` |
 | `all` | The links of everyone | `/recent all` |
-| `@Name` | Only the links of one person | `/recent @Vamer`, `/search pasta @Vamer` |
+| `@Name` | Only the links of one person | `/recent @Person A`, `/search pasta @Person A` |
 
 Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine". Use the **🔍 Search** button for that.
 
@@ -152,7 +168,7 @@ When the last link of a category or sub-category is deleted, the bot and the AI 
 
 ## Revisits
 
-The bot can send you a link again on a day you choose. Revisits need their own Notion database. Put its link in `NOTION_REVISITS_DB_ID` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again. The bot adds these columns itself:
+Saving something is only half of it. The bot sends it to you again on a day you choose. Revisits need their own Notion database. Put its link in `NOTION_REVISITS_DB_ID` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again. The bot adds these columns itself:
 
 | Column | Type | Content |
 |---|---|---|
@@ -183,11 +199,11 @@ If the bot was off at 10:00, it sends the revisit as soon as it runs again betwe
 
 The file `config/features.yml` contains the settings of some features. It is part of the code and goes into git. Run `docker compose restart` after a change.
 
-| Setting | Default | What it does |
+| Setting | In the file | What it does |
 |---|---|---|
 | `test_revisit_button` | `false` | `true` shows **🧪 Test revisit** next to the revisit buttons. This revisit also comes at night, and then works like a normal one. The bot looks for revisits every minute instead of every 5 minutes |
 | `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
-| `tailored_mode` | `false` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
+| `tailored_mode` | `true` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
 
 On Render, commit and push the change instead.
 

@@ -55,7 +55,7 @@ module KalavaraStash
       %{sharing}
     TEXT
 
-    HELP = format(HELP_TEMPLATE, title: "KalavaraStash", all: "all", name: "Vamer", other: "somebody else",
+    HELP = format(HELP_TEMPLATE, title: "KalavaraStash", all: "all", name: "PersonB", other: "somebody else",
                                  choice: "👥 All or 👤 Mine - everyone's links, or only yours.",
                                  sharing: "Everyone shares the same categories.").freeze
 

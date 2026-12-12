@@ -7,7 +7,7 @@ module KalavaraStash
   class Users
     class Error < StandardError; end
 
-    # ALLOWED_USER_IDS=111,222 and USER_NAMES=111:Prasad,222:Vamer
+    # ALLOWED_USER_IDS=111,222 and USER_NAMES=111:PersonA,222:PersonB
     def self.from_settings(settings, tailored = false)
       ids = settings["ALLOWED_USER_IDS"].to_s.split(",").map(&:to_i).select(&:positive?)
       names = settings["USER_NAMES"].to_s.split(",").to_h do |entry|
