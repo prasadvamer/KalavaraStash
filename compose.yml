@@ -1,0 +1,26 @@
+name: kalavarastash
+
+services:
+  kalavarastash:
+    build: .
+    image: kalavarastash-bot
+    init: true         # makes Ctrl+C / "docker compose stop" quick and clean
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - .:/app         # use the code from this folder, so edits only need a restart
+    # Start with "docker compose up --watch" to restart the bot when the code changes.
+    # A changed .env still needs Ctrl+C and "docker compose up --watch": env_file is
+    # read only when the container is created.
+    develop:
+      watch:
+        - path: ./lib
+          action: restart
+        - path: ./bot.rb
+          action: restart
+        - path: ./Gemfile
+          action: rebuild
+        - path: ./Gemfile.lock
+          action: rebuild
+        - path: ./.env
+          action: restart
