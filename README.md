@@ -91,7 +91,7 @@ Under a list of links there are more buttons:
 - **⏰ 1️⃣** and **📌 2️⃣** ...: set a revisit, see [Revisits](#revisits).
 - **◀ Back** and **Next ▶**: 10 links per page.
 
-The **☰ Menu** button of Telegram shows all commands with a short description.
+The **☰ Menu** button of Telegram shows all commands with an icon and a short description.
 
 ## Commands
 

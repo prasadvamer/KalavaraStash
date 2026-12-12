@@ -494,6 +494,21 @@ module KalavaraStash
       end
     end
 
+    def test_every_command_has_the_same_icon_everywhere
+      icons = MessageHandler::COMMANDS.transform_values { |description| description.split.first }
+      icons.each { |command, icon| assert_match(/\A\p{Emoji}/, icon, command) }
+      assert_equal icons.size, icons.values.uniq.size
+
+      in_help = MessageHandler::HELP.scan(%r{^(\S+) /(\w+).* - })
+      assert_equal icons.keys.sort - ["start"], in_help.map(&:last).uniq.sort
+      in_help.each { |icon, command| assert_equal icons[command], icon, command }
+
+      { "recent" => BottomKeyboard::RECENT, "categories" => BottomKeyboard::CATEGORIES,
+        "search" => BottomKeyboard::SEARCH, "help" => BottomKeyboard::HELP }.each do |command, label|
+        assert_equal icons[command], label.split.first
+      end
+    end
+
     def test_button_data_fits_the_limit_of_telegram
       [DeleteButtons.for_saved(PAGE_ID), DeleteButtons.confirm(PAGE_ID)].each do |markup|
         button_data({ reply_markup: markup }).each do |data|

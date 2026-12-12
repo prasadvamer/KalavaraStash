@@ -30,17 +30,17 @@ module KalavaraStash
       👥 All or 👤 Mine - everyone's links, or only yours. ● marks your choice.
 
       You can also type commands. They open the same pages:
-      /categories - all categories
-      /categories Food - open one category
-      /recent - the latest links
-      /search <word> - search titles, summaries and notes
-      /revisits - the links you want to revisit
-      /delete - reply with this to a "Saved" message to delete that link
-      /who - who uses this bot
-      /refresh - reload categories after you edit Notion
-      /ai - which AI sorts your links
-      /myid - your Telegram user id
-      /help - this message
+      🗂 /categories - all categories
+      🗂 /categories Food - open one category
+      🕒 /recent - the latest links
+      🔍 /search <word> - search titles, summaries and notes
+      ⏰ /revisits - the links you want to revisit
+      🗑 /delete - reply with this to a "Saved" message to delete that link
+      🙋 /who - who uses this bot
+      🔄 /refresh - reload categories after you edit Notion
+      🤖 /ai - which AI sorts your links
+      🆔 /myid - your Telegram user id
+      ❓ /help - this message
 
       Add "mine", "all" or @Name to /categories, /recent and /search to choose whose links you see:
       /categories Food mine
@@ -53,19 +53,20 @@ module KalavaraStash
       Everyone shares the same categories.
     TEXT
 
-    # For the menu button of Telegram.
+    # For the menu button of Telegram. Each description starts with an icon, the same one
+    # as in HELP and on the bottom keyboard.
     COMMANDS = {
-      "start" => "Show the buttons and the help",
-      "recent" => "Latest links",
-      "categories" => "Tap through your categories",
-      "search" => "Search your saved links",
-      "revisits" => "Links you want to revisit",
-      "delete" => "Reply to a Saved message to delete it",
-      "who" => "Who uses this bot",
-      "ai" => "Which AI sorts your links",
-      "refresh" => "Reload categories after you edit Notion",
-      "myid" => "Your Telegram user id",
-      "help" => "How to use this bot"
+      "start" => "🚀 Show buttons and help",
+      "recent" => "🕒 Latest links",
+      "categories" => "🗂 Browse categories",
+      "search" => "🔍 Search saved links",
+      "revisits" => "⏰ Links to revisit",
+      "delete" => "🗑 Delete the link you reply to",
+      "who" => "🙋 Who uses this bot",
+      "ai" => "🤖 Which AI sorts your links",
+      "refresh" => "🔄 Reload after editing Notion",
+      "myid" => "🆔 Your Telegram user id",
+      "help" => "❓ How to use this bot"
     }.freeze
 
     OLD_MENU = "This menu is old. Tap #{BottomKeyboard::CATEGORIES} again. If that does not help, send /refresh.".freeze
