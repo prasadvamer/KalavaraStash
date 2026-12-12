@@ -10,7 +10,8 @@ module KalavaraStash
   class NotionStore
     class Error < StandardError; end
 
-    Item = Struct.new(:title, :url, :category, :subcategory, keyword_init: true)
+    # saved_by_id is a Telegram user id, saved_by the name that was stored with it.
+    Item = Struct.new(:title, :url, :category, :subcategory, :saved_by, :saved_by_id, keyword_init: true)
 
     API_URL = "https://api.notion.com/v1".freeze
     API_VERSION = "2026-12-01".freeze
@@ -26,11 +27,17 @@ module KalavaraStash
       "Tags" => "multi_select",
       "Thumbnail" => "url",
       "Note" => "rich_text",
+      "Saved by" => "select",
+      "Saved by ID" => "rich_text", # names can change, so we filter by this id
       "Saved on" => "created_time"
     }.freeze
 
-    def initialize(token:, database_id:, api_url: API_URL)
+    ITEM_COLUMNS = ["Name", "URL", "Category", "Sub-category", "Saved by", "Saved by ID"].freeze
+
+    # owner_id: links without a "Saved by ID" (the old ones) belong to this user.
+    def initialize(token:, database_id:, owner_id: nil, api_url: API_URL)
       @token = token
+      @owner_id = owner_id
       @api_url = api_url
       # Accept the plain id or the full link of the database.
       @database_id = database_id[/\h{8}-\h{4}-\h{4}-\h{4}-\h{12}|\h{32}/] || database_id
@@ -43,23 +50,22 @@ module KalavaraStash
       add_missing_columns
     end
 
-    # One ["Category", "Sub-category"] pair for every saved link.
-    def category_pairs
-      pairs = []
+    # Every saved link, newest first. user_id: only the links of this person.
+    def all(user_id: nil)
+      items = []
       cursor = nil
       loop do
-        body = { page_size: 100 }
-        body[:start_cursor] = cursor if cursor
-        result = query(body, %w[Category Sub-category])
-        pairs.concat(result["results"].map { |page| [select(page, "Category"), select(page, "Sub-category")] })
+        result = query(filter: saved_by(user_id), page_size: 100, start_cursor: cursor)
+        items.concat(result["results"].map { |page| to_item(page) })
         break unless result["has_more"]
 
         cursor = result["next_cursor"]
       end
-      pairs
+      items
     end
 
-    def save(title:, url:, category:, subcategory:, platform:, summary:, tags:, thumbnail:, note:)
+    def save(title:, url:, category:, subcategory:, platform:, summary:, tags:, thumbnail:, note:,
+             saved_by:, saved_by_id:)
       request(:post, "/pages",
               parent: { type: "data_source_id", data_source_id: @data_source_id },
               properties: {
@@ -71,30 +77,33 @@ module KalavaraStash
                 "Summary" => { rich_text: rich_text(summary) },
                 "Tags" => { multi_select: tags.map { |tag| { name: self.class.option_name(tag) } }.uniq },
                 "Thumbnail" => { url: url_or_nil(thumbnail) },
-                "Note" => { rich_text: rich_text(note) }
+                "Note" => { rich_text: rich_text(note) },
+                "Saved by" => { select: { name: self.class.option_name(saved_by) } },
+                "Saved by ID" => { rich_text: rich_text(saved_by_id) }
               })
     end
 
-    # The newest links. filter is a Notion filter, or nil for everything.
-    def latest(filter: nil, limit: 10)
-      body = { page_size: limit, sorts: [{ timestamp: "created_time", direction: "descending" }] }
-      body[:filter] = filter if filter
-      query(body, %w[Name URL Category Sub-category])["results"].map { |page| to_item(page) }
+    # The newest links. conditions are Notion filters that must all be true.
+    def latest(conditions: [], user_id: nil, limit: 10)
+      conditions = [*conditions, saved_by(user_id)].compact
+      filter = { and: conditions } if conditions.any?
+      query(filter: filter, page_size: limit)["results"].map { |page| to_item(page) }
     end
 
-    def in_category(category, subcategory = nil)
+    def in_category(category, subcategory = nil, user_id: nil)
       conditions = [{ property: "Category", select: { equals: category } }]
       conditions << { property: "Sub-category", select: { equals: subcategory } } if subcategory
-      latest(filter: { and: conditions })
+      latest(conditions: conditions, user_id: user_id)
     end
 
-    def search(word)
-      latest(filter: { or: [
+    def search(word, user_id: nil)
+      anywhere = { or: [
         { property: "Name", title: { contains: word } },
         { property: "Summary", rich_text: { contains: word } },
         { property: "Note", rich_text: { contains: word } },
         { property: "URL", url: { contains: word } }
-      ] })
+      ] }
+      latest(conditions: [anywhere], user_id: user_id)
     end
 
     # Notion does not allow commas in select options, or more than 100 characters.
@@ -118,9 +127,21 @@ module KalavaraStash
               properties: missing.transform_values { |type| { type => {} } })
     end
 
-    # columns: Notion returns only the title unless we name what we need.
-    def query(body, columns)
-      params = URI.encode_www_form(columns.map { |column| ["filter_properties", column] })
+    # Filter for the links of one person, or nil for everyone.
+    def saved_by(user_id)
+      return unless user_id
+
+      own = { property: "Saved by ID", rich_text: { equals: user_id.to_s } }
+      return own unless user_id == @owner_id
+
+      { or: [own, { property: "Saved by ID", rich_text: { is_empty: true } }] }
+    end
+
+    # Newest links first. Options that are nil are left out.
+    def query(**options)
+      # Notion returns only the title unless we name what we need.
+      params = URI.encode_www_form(ITEM_COLUMNS.map { |column| ["filter_properties", column] })
+      body = { sorts: [{ timestamp: "created_time", direction: "descending" }], **options.compact }
       request(:post, "/data_sources/#{@data_source_id}/query?#{params}", body)
     end
 
@@ -136,9 +157,14 @@ module KalavaraStash
     end
 
     def to_item(page)
-      title = page.dig("properties", "Name", "title").map { |part| part["plain_text"] }.join
-      Item.new(title: title, url: page.dig("properties", "URL", "url"),
-               category: select(page, "Category"), subcategory: select(page, "Sub-category"))
+      id = plain_text(page, "Saved by ID", "rich_text").to_i
+      Item.new(title: plain_text(page, "Name", "title"), url: page.dig("properties", "URL", "url"),
+               category: select(page, "Category"), subcategory: select(page, "Sub-category"),
+               saved_by: select(page, "Saved by"), saved_by_id: id.zero? ? @owner_id : id)
+    end
+
+    def plain_text(page, column, type)
+      (page.dig("properties", column, type) || []).map { |part| part["plain_text"] }.join
     end
 
     def select(page, column)

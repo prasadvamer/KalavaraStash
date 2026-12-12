@@ -13,6 +13,7 @@ require_relative "lib/kalavara_stash/message_handler"
 require_relative "lib/kalavara_stash/metadata"
 require_relative "lib/kalavara_stash/notion_store"
 require_relative "lib/kalavara_stash/taxonomy"
+require_relative "lib/kalavara_stash/users"
 require_relative "lib/kalavara_stash/webhook_server"
 
 REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_DATABASE_ID].freeze
@@ -40,18 +41,21 @@ Telegram::Bot.configure { |config| config.connection_timeout = 30 }
 # We only need normal messages (not edits, reactions and so on).
 bot = Telegram::Bot::Client.new(token, allowed_updates: ["message"])
 
+users = KalavaraStash::Users.from_settings(ENV)
+logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owner_id
+
 begin
-  store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_DATABASE_ID"))
+  store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_DATABASE_ID"),
+                                         owner_id: users.owner_id)
   store.connect
-  taxonomy = KalavaraStash::Taxonomy.new(store.category_pairs)
+  items = store.all
+  taxonomy = KalavaraStash::Taxonomy.from_items(items)
+  users.learn(items)
 rescue KalavaraStash::NotionStore::Error => e
   abort "Could not open the Notion database. #{e.message}"
 end
 logger.info("Connected to Notion: #{taxonomy.size} categories")
 logger.info("AI: #{categorizer.name} (#{categorizer.model})")
-
-allowed_ids = env("ALLOWED_USER_IDS").to_s.split(",").map(&:to_i)
-logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") if allowed_ids.empty?
 
 handler = KalavaraStash::MessageHandler.new(
   api: bot.api,
@@ -59,7 +63,7 @@ handler = KalavaraStash::MessageHandler.new(
   taxonomy: taxonomy,
   metadata: KalavaraStash::Metadata.new(youtube_api_key: env("YOUTUBE_API_KEY")),
   categorizer: categorizer,
-  allowed_ids: allowed_ids,
+  users: users,
   logger: logger
 )
 

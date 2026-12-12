@@ -37,6 +37,21 @@ docker compose up --build
 
 Send `/myid` to your bot, put the number in `ALLOWED_USER_IDS` in `.env`, stop with Ctrl+C and run `docker compose up` again. After a code change, a restart is enough. Use `--build` again only when the `Gemfile` changes.
 
+## Several users
+
+Friends and family can use the same bot. Everybody saves into the same Notion database and shares one category tree. Every user can see all saved links and who saved them.
+
+To add somebody:
+
+1. They open your bot and send `/myid`.
+2. Add the number to `ALLOWED_USER_IDS` in `.env`, separated by a comma. Keep your own id first.
+3. Optional: give them a name with `USER_NAMES`, for example `USER_NAMES=123456:Prasad,789012:Vamer`. Without it the bot uses their first name from Telegram. Give two people with the same first name different names here.
+4. Stop the bot with Ctrl+C and run `docker compose up` again.
+
+The bot stores the name in the Notion column `Saved by` and the Telegram user id in `Saved by ID`. It adds both columns itself. Filters use the id, so a changed name does no harm.
+
+**Older links** have no `Saved by ID`. They belong to the first id in `ALLOWED_USER_IDS`, in filters and in the lists.
+
 ## Choosing the AI
 
 Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys can stay empty.
@@ -59,13 +74,23 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 | Command | What it does |
 |---|---|
 | `/categories` | All categories and sub-categories with counts |
-| `/list <Category> [Sub-category]` | Latest 10 links of a category |
+| `/list <Category> [Sub-category]` | Latest 10 links of a category, with the name of the person who saved each one |
 | `/recent` | Latest 10 links |
 | `/search <word>` | Searches titles, summaries, notes and addresses |
+| `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
 | `/ai` | Shows which AI and model sort your links |
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
+
+`/categories`, `/list`, `/recent` and `/search` show the links of everyone. Add one of these words, anywhere after the command, to see less:
+
+| Word | Shows | Example |
+|---|---|---|
+| `mine` | Only your links | `/list Food mine`, `/categories mine` |
+| `@Name` | Only the links of one person | `/recent @Vamer`, `/search pasta @Vamer` |
+
+Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine".
 
 ## Tests
 
@@ -96,6 +121,8 @@ Use one place at a time: starting the bot locally with the same token removes th
 | `lib/kalavara_stash/metadata.rb`, `lib/kalavara_stash/http_client.rb` | Read title, description and text of a link |
 | `lib/kalavara_stash/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
 | `lib/kalavara_stash/categorizer/` | One file per AI; `base.rb` has the shared instructions and checks |
+| `lib/kalavara_stash/users.rb` | Knows who may use the bot and their names |
+| `lib/kalavara_stash/scope.rb` | Understands `mine` and `@Name` in commands |
 | `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
 | `lib/kalavara_stash/notion_store.rb` | Saves to and reads from Notion |
 | `lib/kalavara_stash/webhook_server.rb` | Small web server for Render |

@@ -20,4 +20,4 @@ services:
         sync: false
       - key: NOTION_DATABASE_ID
         sync: false
-      # Optional: add YOUTUBE_API_KEY in the Render dashboard if you have one.
+      # Optional: add USER_NAMES or YOUTUBE_API_KEY in the Render dashboard if you need them.

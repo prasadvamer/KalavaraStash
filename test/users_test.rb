@@ -1,0 +1,37 @@
+require_relative "test_helper"
+require_relative "../lib/kalavara_stash/notion_store"
+require_relative "../lib/kalavara_stash/users"
+
+module KalavaraStash
+  class UsersTest < Minitest::Test
+    def test_reads_the_settings
+      users = Users.from_settings("ALLOWED_USER_IDS" => "111, 222,", "USER_NAMES" => "111:Prasad, 222: Vamer Kumar ,broken")
+      assert_equal 111, users.owner_id
+      assert_equal ["Prasad", "Vamer Kumar"], users.allowed_names
+      assert users.allowed?(222)
+      refute users.allowed?(333)
+    end
+
+    def test_settings_can_be_empty
+      users = Users.from_settings({})
+      assert_nil users.owner_id
+      assert_empty users.known_names
+    end
+
+    def test_telegram_name_is_used_only_without_a_configured_name
+      users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "Prasad" })
+      users.seen(1, "PK")
+      users.seen(2, "Vamer")
+      assert_equal ["Prasad", "Vamer", "User 3"], users.allowed_names
+    end
+
+    def test_learns_names_from_saved_links
+      users = Users.new(allowed_ids: [1])
+      users.learn([NotionStore::Item.new(saved_by: "New", saved_by_id: 2),
+                   NotionStore::Item.new(saved_by: "Old", saved_by_id: 2),
+                   NotionStore::Item.new(saved_by: nil, saved_by_id: 1)])
+      assert_equal [2], users.ids_named("new")
+      assert_equal ["User 1"], users.allowed_names # somebody who was removed is not listed
+    end
+  end
+end

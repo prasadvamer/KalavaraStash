@@ -1,0 +1,90 @@
+require_relative "test_helper"
+require_relative "../lib/kalavara_stash/notion_store"
+
+module KalavaraStash
+  class NotionStoreTest < Minitest::Test
+    OWNER = 111
+    FRIEND = 222
+    OWNER_FILTER = { or: [{ property: "Saved by ID", rich_text: { equals: "111" } },
+                          { property: "Saved by ID", rich_text: { is_empty: true } }] }.freeze
+    FRIEND_FILTER = { property: "Saved by ID", rich_text: { equals: "222" } }.freeze
+
+    # Remembers the requests and gives prepared answers instead of calling Notion.
+    class OfflineStore < NotionStore
+      attr_reader :requests
+      attr_accessor :answers
+
+      private
+
+      def request(method, path, body = nil)
+        (@requests ||= []) << { method: method, path: path, body: body }
+        answers&.shift || { "results" => [], "has_more" => false }
+      end
+    end
+
+    def setup
+      @store = OfflineStore.new(token: "t", database_id: "d", owner_id: OWNER)
+    end
+
+    def last_body = @store.requests.last[:body]
+
+    def page(title, saved_by: nil, id: nil)
+      { "properties" => {
+        "Name" => { "title" => [{ "plain_text" => title }] }, "URL" => { "url" => "https://example.com" },
+        "Category" => { "select" => { "name" => "Food" } }, "Sub-category" => { "select" => nil },
+        "Saved by" => { "select" => saved_by && { "name" => saved_by } },
+        "Saved by ID" => { "rich_text" => id ? [{ "plain_text" => id }] : [] }
+      } }
+    end
+
+    def test_everyone_has_no_user_filter
+      @store.latest
+      refute last_body.key?(:filter)
+    end
+
+    def test_filter_for_a_friend
+      @store.latest(user_id: FRIEND)
+      assert_equal({ and: [FRIEND_FILTER] }, last_body[:filter])
+    end
+
+    def test_old_links_belong_to_the_owner
+      @store.in_category("Food", "Soups", user_id: OWNER)
+      assert_equal({ and: [{ property: "Category", select: { equals: "Food" } },
+                           { property: "Sub-category", select: { equals: "Soups" } }, OWNER_FILTER] }, last_body[:filter])
+
+      @store.answers = [{ "results" => [page("Old"), page("New", saved_by: "Vamer", id: "222")] }]
+      assert_equal [OWNER, FRIEND], @store.latest.map(&:saved_by_id)
+    end
+
+    def test_search_in_the_links_of_one_person
+      @store.search("pasta", user_id: FRIEND)
+      anywhere, person = last_body[:filter][:and]
+      assert_equal 4, anywhere[:or].size
+      assert_equal FRIEND_FILTER, person
+    end
+
+    def test_all_reads_every_page
+      @store.answers = [{ "results" => [page("A")], "has_more" => true, "next_cursor" => "next" },
+                        { "results" => [page("B")], "has_more" => false }]
+      assert_equal %w[A B], @store.all(user_id: OWNER).map(&:title)
+      assert_equal "next", last_body[:start_cursor]
+      assert_equal OWNER_FILTER, last_body[:filter]
+    end
+
+    def test_save_records_the_user
+      @store.save(title: "T", url: "https://example.com", category: "Food", subcategory: "Soups", platform: "Web",
+                  summary: "", tags: [], thumbnail: nil, note: "", saved_by: "Vamer", saved_by_id: FRIEND)
+      properties = last_body[:properties]
+      assert_equal({ select: { name: "Vamer" } }, properties["Saved by"])
+      assert_equal({ rich_text: [{ text: { content: "222" } }] }, properties["Saved by ID"])
+    end
+
+    def test_connect_adds_the_new_columns_to_an_old_database
+      old = NotionStore::COLUMNS.except("Saved by", "Saved by ID").transform_values { |type| { "type" => type } }
+      @store.answers = [{ "data_sources" => [{ "id" => "ds" }] }, { "properties" => old }]
+      @store.connect
+      assert_equal :patch, @store.requests.last[:method]
+      assert_equal({ "Saved by" => { "select" => {} }, "Saved by ID" => { "rich_text" => {} } }, last_body[:properties])
+    end
+  end
+end

@@ -8,6 +8,10 @@ module KalavaraStash
     UNSORTED = "Unsorted".freeze
     TO_REVIEW = "To Review".freeze
 
+    def self.from_items(items) = new(pairs(items))
+
+    def self.pairs(items) = items.map { |item| [item.category, item.subcategory] }
+
     def initialize(pairs = [])
       reload(pairs)
     end

@@ -1,0 +1,48 @@
+require_relative "test_helper"
+require_relative "../lib/kalavara_stash/scope"
+require_relative "../lib/kalavara_stash/users"
+
+module KalavaraStash
+  class ScopeTest < Minitest::Test
+    def setup
+      @users = Users.new(allowed_ids: [1, 2, 3], names: { 1 => "Prasad", 2 => "Vamer", 3 => "Vamer Kumar" })
+    end
+
+    # Returns [user id, remaining text]. The sender is user 1.
+    def parse(text)
+      scope, rest = Scope.parse(text, users: @users, user_id: 1)
+      [scope.user_id, rest]
+    end
+
+    def test_default_is_everyone
+      assert_equal [nil, "Web Development"], parse("Web Development")
+      assert_equal [nil, ""], parse("")
+      assert_equal [nil, "me@example.com"], parse("me@example.com")
+    end
+
+    def test_mine
+      assert_equal [1, ""], parse("mine")
+      assert_equal [1, "Web Development Ruby"], parse("Web Development MINE Ruby")
+      assert_equal [nil, "minerals"], parse("minerals")
+    end
+
+    def test_name
+      assert_equal [2, "Web Development"], parse("Web Development @vamer")
+      assert_equal [2, "Web Development"], parse("@Vamer Web Development")
+    end
+
+    def test_name_with_a_space
+      assert_equal [3, "Food Soups"], parse("Food @vamer kumar Soups")
+    end
+
+    def test_unknown_name_lists_the_known_ones
+      error = assert_raises(Scope::Error) { parse("Food @Binu") }
+      assert_equal "I don't know @Binu. Known names: @Prasad, @Vamer, @Vamer Kumar", error.message
+    end
+
+    def test_two_people_with_the_same_name
+      @users = Users.new(allowed_ids: [1, 2], names: { 1 => "Vamer", 2 => "vamer" })
+      assert_includes assert_raises(Scope::Error) { parse("@Vamer") }.message, "More than one person"
+    end
+  end
+end

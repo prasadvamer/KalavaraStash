@@ -1,11 +1,13 @@
 require_relative "test_helper"
 require_relative "../lib/kalavara_stash/message_handler"
 require_relative "../lib/kalavara_stash/metadata"
+require_relative "../lib/kalavara_stash/users"
 
 module KalavaraStash
   class MessageHandlerTest < Minitest::Test
     OWNER = 1
     STRANGER = 2
+    FRIEND = 3
 
     # These fakes remember what they were asked to do.
     class FakeApi
@@ -18,10 +20,27 @@ module KalavaraStash
     end
 
     class FakeStore
-      attr_reader :saved
+      attr_accessor :items
+      attr_reader :saved, :calls
 
-      def initialize = @saved = []
+      def initialize
+        @saved = []
+        @calls = []
+        @items = []
+      end
+
       def save(**link) = @saved << link
+      def all(user_id: nil) = answer(:all, user_id)
+      def latest(user_id: nil) = answer(:latest, user_id)
+      def in_category(*names, user_id: nil) = answer(:in_category, *names, user_id)
+      def search(word, user_id: nil) = answer(:search, word, user_id)
+
+      private
+
+      def answer(*call)
+        @calls << call
+        @items
+      end
     end
 
     class FakeCategorizer
@@ -52,7 +71,8 @@ module KalavaraStash
     def new_handler
       MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([["Recipes", "Desserts"]]),
                          metadata: Metadata.new(http: @http), categorizer: @categorizer,
-                         allowed_ids: [OWNER], logger: Logger.new(nil))
+                         users: Users.new(allowed_ids: [OWNER, FRIEND], names: { OWNER => "Prasad" }),
+                         logger: Logger.new(nil))
     end
 
     # Builds a message the way Telegram sends it.
@@ -120,6 +140,67 @@ module KalavaraStash
     def test_ai_command
       @handler.handle(incoming("/ai"))
       assert_equal "AI: Fake (test-model)", @api.last_text
+    end
+
+    def item(title, user_id)
+      NotionStore::Item.new(title: title, url: "https://example.com", category: "Recipes", subcategory: "Desserts",
+                            saved_by_id: user_id)
+    end
+
+    def test_saving_records_the_user
+      @handler.handle(incoming("https://example.com/a"))
+      @handler.handle(incoming("https://example.com/b", from: FRIEND))
+      assert_equal [["Prasad", OWNER], ["Test", FRIEND]], @store.saved.map { |link| link.values_at(:saved_by, :saved_by_id) }
+    end
+
+    def test_lists_show_everyone_by_default_with_names
+      @handler.handle(incoming("/help", from: FRIEND)) # the bot learns the name "Test"
+      @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
+      @handler.handle(incoming("/list recipes"))
+      assert_equal [:in_category, "Recipes", nil], @store.calls.last
+      assert @api.last_text.start_with?("Recipes (everyone)\n\n1. Payasam — Prasad\n")
+      assert_includes @api.last_text, "2. Halwa — Test\n"
+    end
+
+    def test_scopes_reach_the_store
+      { "/recent mine" => [:latest, FRIEND],
+        "/recent" => [:latest, nil],
+        "/list Recipes desserts @prasad" => [:in_category, "Recipes", "Desserts", OWNER],
+        "/search @Prasad rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
+        @handler.handle(incoming(text, from: FRIEND))
+        assert_equal call, @store.calls.last, text
+      end
+      assert_equal "Results for \"rice pudding\" (only Prasad): nothing found.", @api.last_text
+    end
+
+    def test_categories_are_counted_per_person
+      @handler.handle(incoming("/categories"))
+      assert_equal "Categories (everyone)\n\nRecipes (1)\n  - Desserts (1)", @api.last_text
+      assert_empty @store.calls
+
+      @store.items = [item("A", OWNER), item("B", OWNER)]
+      @handler.handle(incoming("/categories mine"))
+      assert_equal [:all, OWNER], @store.calls.last
+      assert_equal "Categories (only mine)\n\nRecipes (2)\n  - Desserts (2)", @api.last_text
+    end
+
+    def test_unknown_name
+      @handler.handle(incoming("/recent @Binu"))
+      assert_equal "I don't know @Binu. Known names: @Prasad, @User 3", @api.last_text
+      assert_empty @store.calls
+    end
+
+    def test_who
+      @handler.handle(incoming("/who", from: FRIEND))
+      assert_equal "Who uses this bot:\n• Prasad\n• Test", @api.last_text
+      @handler.handle(incoming("/who", from: STRANGER))
+      assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
+    end
+
+    def test_refresh_reloads_the_categories
+      @store.items = [item("A", OWNER)]
+      @handler.handle(incoming("/refresh"))
+      assert_equal "Reloaded: 1 categories.", @api.last_text
     end
 
     def test_long_answers_are_split

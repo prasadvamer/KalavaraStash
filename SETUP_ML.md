@@ -93,6 +93,17 @@ docker compose up
 
 ഇനി ഒരു link അയച്ചു നോക്കൂ. ഈ list-ൽ ഇല്ലാത്തവർക്ക് bot ഉപയോഗിക്കാൻ കഴിയില്ല.
 
+### ഒരു friend-നെ ചേർക്കാൻ
+
+ഒരേ bot പലർക്കും ഉപയോഗിക്കാം. എല്ലാവരുടെയും links ഒരേ Notion database-ലാണ് save ആകുന്നത്, categories-ഉം എല്ലാവർക്കും ഒന്നുതന്നെ. ആര് save ചെയ്തു എന്നത് `Saved by` എന്ന column-ൽ കാണാം. ചേർക്കുന്ന എല്ലാവർക്കും എല്ലാ links-ഉം കാണാൻ കഴിയും.
+
+1. Friend Telegram-ൽ നിങ്ങളുടെ bot തുറന്ന് `/myid` അയയ്ക്കണം. കിട്ടുന്ന number നിങ്ങൾക്ക് തരണം.
+2. ആ number `.env`-ൽ `ALLOWED_USER_IDS`-ൽ comma ഇട്ട് ചേർക്കുക. നിങ്ങളുടെ സ്വന്തം id ആദ്യം തന്നെ വയ്ക്കുക. ഉദാഹരണം: `ALLOWED_USER_IDS=123456,789012`
+3. വേണമെങ്കിൽ പേരുകളും കൊടുക്കാം: `USER_NAMES=123456:Prasad,789012:Vamer`. കൊടുത്തില്ലെങ്കിൽ Telegram-ലെ first name ഉപയോഗിക്കും. രണ്ടുപേർക്ക് ഒരേ പേരാണെങ്കിൽ ഇവിടെ വ്യത്യസ്ത പേരുകൾ കൊടുക്കുക.
+4. Ctrl+C അമർത്തി bot നിർത്തി, `docker compose up` വീണ്ടും run ചെയ്യുക.
+
+`Saved by ID` ഇല്ലാത്ത പഴയ links `ALLOWED_USER_IDS`-ലെ ആദ്യത്തെ id-യുടേതായി കണക്കാക്കും.
+
 ### AI മാറ്റാൻ
 
 1. `.env`-ൽ `AI_PROVIDER` മാറ്റുക. ഉദാഹരണം: `AI_PROVIDER=groq`
@@ -128,8 +139,14 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 - `/list Recipes`: ആ category-യിലെ പുതിയ 10 links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
+- `/who`: ഈ bot ഉപയോഗിക്കുന്നവരുടെ പേരുകൾ
 - `/ai`: ഇപ്പോൾ ഉപയോഗിക്കുന്ന AI-യും model-ഉം
 - `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
+
+`/categories`, `/list`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
+
+- സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/list Food mine`, `/recent mine`, `/categories mine`
+- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/list Food @Vamer`, `/search pasta @Vamer`
 
 ## പ്രശ്നങ്ങൾ വന്നാൽ
 
@@ -140,6 +157,7 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 | `Notion rejected the token` | `NOTION_TOKEN` ശരിയാണോ എന്നു നോക്കുക |
 | `Notion cannot find the database` | Connections-ൽ integration ചേർത്തോ എന്നു നോക്കുക (step 3) |
 | `Sorry, KalavaraStash is a private bot.` | `/myid` തരുന്ന number `ALLOWED_USER_IDS`-ൽ ചേർത്ത് bot restart ചെയ്യുക |
+| `I don't know @...` | Message-ൽ കാണുന്ന പേരുകളിൽ ഒന്ന് ഉപയോഗിക്കുക. പേര് മാറ്റാൻ `USER_NAMES` നോക്കുക |
 | `AI_PROVIDER=... needs a value for ...` | ആ AI-യുടെ key `.env`-ൽ ചേർക്കുക |
 | `The free limit (or rate limit) of ... is reached` | Free limit കഴിഞ്ഞു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക, അല്ലെങ്കിൽ വേറെ `AI_PROVIDER` ഉപയോഗിക്കുക |
 | Link `Unsorted` ആയി save ആകുന്നു | AI മറുപടി തന്നില്ല. Bot അയച്ച message-ൽ കാരണം കാണാം. Key-യും limit-ഉം നോക്കുക |

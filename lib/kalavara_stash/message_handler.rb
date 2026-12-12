@@ -1,6 +1,7 @@
 require_relative "categorizer"
 require_relative "link_extractor"
 require_relative "notion_store"
+require_relative "scope"
 require_relative "taxonomy"
 
 module KalavaraStash
@@ -15,22 +16,29 @@ module KalavaraStash
       /list <Category> [Sub-category] - latest 10 links
       /recent - latest 10 links
       /search <word> - search titles, summaries and notes
+      /who - who uses this bot
       /refresh - reload categories after you edit Notion
       /ai - which AI sorts your links
       /myid - your Telegram user id
       /help - this message
+
+      /categories, /list, /recent and /search show everyone's links. Add "mine" for only your links, or @Name for one person:
+      /list Food mine
+      /search pasta @Vamer
+
+      Everyone shares the same categories.
     TEXT
 
     QUESTION = "What is this about? Send a few words.".freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
 
-    def initialize(api:, store:, taxonomy:, metadata:, categorizer:, allowed_ids:, logger:)
+    def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:)
       @api = api
       @store = store
       @taxonomy = taxonomy
       @metadata = metadata
       @categorizer = categorizer
-      @allowed_ids = allowed_ids
+      @users = users
       @logger = logger
       @pending = {} # chat id => link that still needs a note from the user
     end
@@ -46,9 +54,12 @@ module KalavaraStash
       return reply(chat_id, "Your Telegram user id: #{message.from.id}") if command == "/myid"
 
       # Everybody else stops here: no AI call, no Notion call.
-      return reply(chat_id, "Sorry, KalavaraStash is a private bot.") unless @allowed_ids.include?(message.from.id)
+      return reply(chat_id, "Sorry, KalavaraStash is a private bot.") unless @users.allowed?(message.from.id)
 
-      command ? run_command(chat_id, command, args) : handle_text(chat_id, message, text)
+      @users.seen(message.from.id, message.from.first_name)
+      command ? run_command(chat_id, message.from.id, command, args) : handle_text(chat_id, message, text)
+    rescue Scope::Error => e
+      reply(chat_id, e.message)
     rescue NotionStore::Error => e
       @logger.error(e.message)
       reply(chat_id, "Notion problem: #{e.message}")
@@ -68,16 +79,18 @@ module KalavaraStash
       [command.split("@").first.downcase, args.to_s.strip]
     end
 
-    def run_command(chat_id, command, args)
+    def run_command(chat_id, user_id, command, args)
       case command
       when "/start", "/help" then reply(chat_id, HELP)
       when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
-      when "/categories" then reply(chat_id, categories_text)
-      when "/recent" then reply_items(chat_id, "Latest links", @store.latest)
-      when "/list" then list(chat_id, args)
-      when "/search" then search(chat_id, args)
+      when "/who" then reply(chat_id, "Who uses this bot:\n#{@users.allowed_names.map { |name| "• #{name}" }.join("\n")}")
+      when "/categories", "/recent", "/list", "/search"
+        scope, args = Scope.parse(args, users: @users, user_id: user_id)
+        show(chat_id, command, args, scope)
       when "/refresh"
-        @taxonomy.reload(@store.category_pairs)
+        items = @store.all
+        @taxonomy.reload(Taxonomy.pairs(items))
+        @users.learn(items)
         reply(chat_id, "Reloaded: #{@taxonomy.size} categories.")
       else reply(chat_id, "I don't know that command. Try /help")
       end
@@ -88,7 +101,7 @@ module KalavaraStash
     def handle_text(chat_id, message, text)
       found = LinkExtractor.extract(text, message.entities || message.caption_entities)
       if found.urls.any?
-        found.urls.each { |url| save_link(chat_id, url, found.note) }
+        found.urls.each { |url| save_link(chat_id, message.from.id, url, found.note) }
         return
       end
 
@@ -97,7 +110,7 @@ module KalavaraStash
       return reply(chat_id, "Send me a link to save. /help shows what I can do.") if url.nil? || found.note.empty?
 
       @pending.delete(chat_id) if @pending[chat_id] == url
-      save_link(chat_id, url, found.note)
+      save_link(chat_id, message.from.id, url, found.note)
     end
 
     # Our question contains the link. When the user replies to it, we read the link
@@ -109,7 +122,7 @@ module KalavaraStash
       LinkExtractor.extract(question.text, question.entities).urls.first
     end
 
-    def save_link(chat_id, url, note)
+    def save_link(chat_id, user_id, url, note)
       @api.send_chat_action(chat_id: chat_id, action: "typing")
       info = @metadata.fetch(url)
       return ask_for_note(chat_id, url) if info.empty? && note.empty?
@@ -118,7 +131,8 @@ module KalavaraStash
       category, subcategory = existing_names(result[:category], result[:subcategory])
       @store.save(title: result[:title], url: url, category: category, subcategory: subcategory,
                   platform: info.platform, summary: result[:summary], tags: result[:tags],
-                  thumbnail: info.thumbnail, note: note)
+                  thumbnail: info.thumbnail, note: note,
+                  saved_by: @users.name(user_id), saved_by_id: user_id)
       @taxonomy.add(category, subcategory)
 
       lines = ["Saved: #{category} > #{subcategory}", result[:summary]]
@@ -157,38 +171,57 @@ module KalavaraStash
 
     # --- Showing links ---------------------------------------------------------
 
-    def categories_text
-      return "Nothing saved yet. Send me a link!" if @taxonomy.empty?
-
-      @taxonomy.to_h.map do |category, subs|
-        ["#{category} (#{subs.values.sum})", *subs.map { |name, count| "  - #{name} (#{count})" }].join("\n")
-      end.join("\n\n")
+    def show(chat_id, command, args, scope)
+      case command
+      when "/categories" then reply(chat_id, categories_text(scope))
+      when "/recent" then reply_items(chat_id, "Latest links", scope, @store.latest(user_id: scope.user_id))
+      when "/list" then list(chat_id, args, scope)
+      when "/search" then search(chat_id, args, scope)
+      end
     end
 
-    def list(chat_id, args)
-      return reply(chat_id, "Usage: /list <Category> [Sub-category]") if args.empty?
+    def categories_text(scope)
+      return "Nothing saved yet. Send me a link!" if @taxonomy.empty?
+
+      # The tree in memory counts everyone's links. For one person we count again.
+      taxonomy = scope.user_id ? Taxonomy.from_items(@store.all(user_id: scope.user_id)) : @taxonomy
+      return "Categories (#{scope.label}): nothing found." if taxonomy.empty?
+
+      groups = taxonomy.to_h.map do |category, subs|
+        ["#{category} (#{subs.values.sum})", *subs.map { |name, count| "  - #{name} (#{count})" }].join("\n")
+      end
+      ["Categories (#{scope.label})", *groups].join("\n\n")
+    end
+
+    def list(chat_id, args, scope)
+      return reply(chat_id, "Usage: /list <Category> [Sub-category] [mine or @Name]") if args.empty?
 
       category, rest = @taxonomy.split_query(args)
       return reply(chat_id, "No category \"#{args}\". See /categories") unless category
-      return reply_items(chat_id, category, @store.in_category(category)) if rest.empty?
+
+      if rest.empty?
+        return reply_items(chat_id, category, scope, @store.in_category(category, user_id: scope.user_id))
+      end
 
       subcategory = @taxonomy.find_subcategory(category, rest)
       return reply(chat_id, "No sub-category \"#{rest}\" in #{category}. See /categories") unless subcategory
 
-      reply_items(chat_id, "#{category} > #{subcategory}", @store.in_category(category, subcategory))
+      reply_items(chat_id, "#{category} > #{subcategory}", scope,
+                  @store.in_category(category, subcategory, user_id: scope.user_id))
     end
 
-    def search(chat_id, word)
-      return reply(chat_id, "Usage: /search <word>") if word.empty?
+    def search(chat_id, word, scope)
+      return reply(chat_id, "Usage: /search <word> [mine or @Name]") if word.empty?
 
-      reply_items(chat_id, "Results for \"#{word}\"", @store.search(word))
+      reply_items(chat_id, "Results for \"#{word}\"", scope, @store.search(word, user_id: scope.user_id))
     end
 
-    def reply_items(chat_id, heading, items)
+    def reply_items(chat_id, title, scope, items)
+      heading = "#{title} (#{scope.label})"
       return reply(chat_id, "#{heading}: nothing found.") if items.empty?
 
       lines = items.map.with_index(1) do |item, number|
-        "#{number}. #{item.title}\n#{item.category} > #{item.subcategory}\n#{item.url}"
+        "#{number}. #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
       end
       reply(chat_id, "#{heading}\n\n#{lines.join("\n\n")}")
     end
