@@ -11,12 +11,13 @@ services:
         sync: false
       - key: ALLOWED_USER_IDS
         sync: false
-      - key: ANTHROPIC_API_KEY
+      # To use another AI, change AI_PROVIDER and add its key (see .env.example).
+      - key: AI_PROVIDER
+        value: openrouter
+      - key: OPENROUTER_API_KEY
         sync: false
       - key: NOTION_TOKEN
         sync: false
       - key: NOTION_DATABASE_ID
         sync: false
-      - key: CLAUDE_MODEL
-        value: claude-haiku-5-5
       # Optional: add YOUTUBE_API_KEY in the Render dashboard if you have one.

@@ -4,7 +4,7 @@ module KalavaraStash
   #
   # There is no fixed list. It is loaded from Notion and grows when links are saved.
   class Taxonomy
-    # Used when Claude could not classify a link. Claude never sees this category.
+    # Used when the AI could not classify a link. The AI never sees this category.
     UNSORTED = "Unsorted".freeze
     TO_REVIEW = "To Review".freeze
 
@@ -35,8 +35,8 @@ module KalavaraStash
       @tree.sort.to_h { |category, subs| [category, subs.sort.to_h] }
     end
 
-    # What Claude gets to see: { "Recipes" => ["Desserts", "Soups"] }
-    def for_claude
+    # What the AI gets to see: { "Recipes" => ["Desserts", "Soups"] }
+    def for_ai
       to_h.except(UNSORTED).transform_values { |subs| subs.keys - ["(none)"] }
     end
 

@@ -41,7 +41,7 @@ module KalavaraStash
     end
 
     # Telegram wants a quick answer. So we only put the message in a queue and
-    # reply 200; the work thread does the slow part (website, Claude, Notion).
+    # reply 200; the work thread does the slow part (website, AI, Notion).
     def receive(req, res)
       unless OpenSSL.secure_compare(req["X-Telegram-Bot-Api-Secret-Token"].to_s, @secret)
         res.status = 403

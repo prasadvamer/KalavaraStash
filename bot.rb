@@ -8,14 +8,14 @@ $stdout.sync = true # show log lines immediately
 
 require "logger"
 require "telegram/bot"
-require_relative "lib/kalavara_stash/claude_classifier"
+require_relative "lib/kalavara_stash/categorizer"
 require_relative "lib/kalavara_stash/message_handler"
 require_relative "lib/kalavara_stash/metadata"
 require_relative "lib/kalavara_stash/notion_store"
 require_relative "lib/kalavara_stash/taxonomy"
 require_relative "lib/kalavara_stash/webhook_server"
 
-REQUIRED = %w[TELEGRAM_BOT_TOKEN ANTHROPIC_API_KEY NOTION_TOKEN NOTION_DATABASE_ID].freeze
+REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_DATABASE_ID].freeze
 
 # Read an environment variable; treat an empty one as missing.
 def env(name)
@@ -25,6 +25,12 @@ end
 
 missing = REQUIRED.reject { |name| env(name) }
 abort "Missing settings: #{missing.join(', ')}. Fill them in (see .env.example)." if missing.any?
+
+begin
+  categorizer = KalavaraStash::Categorizer.from_settings(ENV)
+rescue KalavaraStash::Categorizer::ConfigError => e
+  abort "#{e.message} Change it in .env."
+end
 
 logger = Logger.new($stdout, progname: "KalavaraStash")
 token = env("TELEGRAM_BOT_TOKEN")
@@ -42,6 +48,7 @@ rescue KalavaraStash::NotionStore::Error => e
   abort "Could not open the Notion database. #{e.message}"
 end
 logger.info("Connected to Notion: #{taxonomy.size} categories")
+logger.info("AI: #{categorizer.name} (#{categorizer.model})")
 
 allowed_ids = env("ALLOWED_USER_IDS").to_s.split(",").map(&:to_i)
 logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") if allowed_ids.empty?
@@ -51,10 +58,7 @@ handler = KalavaraStash::MessageHandler.new(
   store: store,
   taxonomy: taxonomy,
   metadata: KalavaraStash::Metadata.new(youtube_api_key: env("YOUTUBE_API_KEY")),
-  classifier: KalavaraStash::ClaudeClassifier.new(
-    api_key: env("ANTHROPIC_API_KEY"),
-    model: env("CLAUDE_MODEL") || "claude-haiku-5-5"
-  ),
+  categorizer: categorizer,
   allowed_ids: allowed_ids,
   logger: logger
 )

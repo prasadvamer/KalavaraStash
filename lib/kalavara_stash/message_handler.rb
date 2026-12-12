@@ -1,4 +1,4 @@
-require_relative "claude_classifier"
+require_relative "categorizer"
 require_relative "link_extractor"
 require_relative "notion_store"
 require_relative "taxonomy"
@@ -16,6 +16,7 @@ module KalavaraStash
       /recent - latest 10 links
       /search <word> - search titles, summaries and notes
       /refresh - reload categories after you edit Notion
+      /ai - which AI sorts your links
       /myid - your Telegram user id
       /help - this message
     TEXT
@@ -23,12 +24,12 @@ module KalavaraStash
     QUESTION = "What is this about? Send a few words.".freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
 
-    def initialize(api:, store:, taxonomy:, metadata:, classifier:, allowed_ids:, logger:)
+    def initialize(api:, store:, taxonomy:, metadata:, categorizer:, allowed_ids:, logger:)
       @api = api
       @store = store
       @taxonomy = taxonomy
       @metadata = metadata
-      @classifier = classifier
+      @categorizer = categorizer
       @allowed_ids = allowed_ids
       @logger = logger
       @pending = {} # chat id => link that still needs a note from the user
@@ -44,7 +45,7 @@ module KalavaraStash
       # /myid works for everybody, so that you can find your id during setup.
       return reply(chat_id, "Your Telegram user id: #{message.from.id}") if command == "/myid"
 
-      # Everybody else stops here: no Claude call, no Notion call.
+      # Everybody else stops here: no AI call, no Notion call.
       return reply(chat_id, "Sorry, KalavaraStash is a private bot.") unless @allowed_ids.include?(message.from.id)
 
       command ? run_command(chat_id, command, args) : handle_text(chat_id, message, text)
@@ -70,6 +71,7 @@ module KalavaraStash
     def run_command(chat_id, command, args)
       case command
       when "/start", "/help" then reply(chat_id, HELP)
+      when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
       when "/categories" then reply(chat_id, categories_text)
       when "/recent" then reply_items(chat_id, "Latest links", @store.latest)
       when "/list" then list(chat_id, args)
@@ -132,10 +134,10 @@ module KalavaraStash
                         reply_markup: { force_reply: true, input_field_placeholder: "A few words" })
     end
 
-    # When Claude has no answer we still save the link, so nothing gets lost.
+    # When the AI has no answer we still save the link, so nothing gets lost.
     def classify(info, note)
-      @classifier.classify(info, note: note, categories: @taxonomy.for_claude)
-    rescue ClaudeClassifier::Error => e
+      @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai)
+    rescue Categorizer::Error => e
       @logger.error(e.message)
       title = [info.title, info.description, note].find { |text| !text.to_s.empty? }
       { title: title[0, 100], category: Taxonomy::UNSORTED, subcategory: Taxonomy::TO_REVIEW,

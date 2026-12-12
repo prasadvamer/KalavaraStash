@@ -2,7 +2,7 @@
 
 A personal Telegram bot that saves and sorts your links. *Kalavara* (കലവറ) is Malayalam for "store room".
 
-Send a link (Instagram, YouTube or any website) to your own Telegram bot. The bot reads what the link is about, Claude picks a category and sub-category, and the link is saved in a Notion database.
+Send a link (Instagram, YouTube or any website) to your own Telegram bot. The bot reads what the link is about, an AI picks a category and sub-category, and the link is saved in a Notion database.
 
 ```
 You:  https://www.instagram.com/reel/... try this on Sunday
@@ -15,7 +15,7 @@ Nothing is installed on your computer except Docker: Ruby and all gems live insi
 ## Setup
 
 1. **Telegram:** talk to [@BotFather](https://t.me/BotFather), send `/newbot`, name it `KalavaraStash`, copy the token.
-2. **Claude:** create an API key on [platform.claude.com](https://platform.claude.com/).
+2. **AI:** choose one from the table in [Choosing the AI](#choosing-the-ai) and create its key.
 3. **Notion:**
    - Create an integration on [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It needs permission to read, insert and update content.
    - Create a new, empty full-page database. Keep the title column named `Name`. The bot adds the other columns itself.
@@ -37,6 +37,23 @@ docker compose up --build
 
 Send `/myid` to your bot, put the number in `ALLOWED_USER_IDS` in `.env`, stop with Ctrl+C and run `docker compose up` again. After a code change, a restart is enough. Use `--build` again only when the `Gemfile` changes.
 
+## Choosing the AI
+
+Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys can stay empty.
+
+| `AI_PROVIDER` | Cost | Limit | Key |
+|---|---|---|---|
+| `openrouter` | Free models | 20 requests a minute, 50 a day (1,000 a day after buying $10 of credits once) | [openrouter.ai](https://openrouter.ai/) -> Keys |
+| `groq` | Free plan | 30 requests a minute, 1,000 a day | [console.groq.com](https://console.groq.com/) -> API Keys |
+| `gemini` | Free tier | Shown in AI Studio | [aistudio.google.com](https://aistudio.google.com/) -> Get API key |
+| `claude` | Paid credits | Depends on your account | [platform.claude.com](https://platform.claude.com/) -> API keys |
+
+After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active. Without `AI_PROVIDER` the bot uses Claude.
+
+- **Privacy:** the bot sends the link, its title, caption or page text, your note and your category names to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
+- **Models:** each provider has a model setting, for example `GROQ_MODEL`. The default `openrouter/free` picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time.
+- **Limit reached:** the bot tells you and saves the link under `Unsorted > To Review`.
+
 ## Commands
 
 | Command | What it does |
@@ -46,6 +63,7 @@ Send `/myid` to your bot, put the number in `ALLOWED_USER_IDS` in `.env`, stop w
 | `/recent` | Latest 10 links |
 | `/search <word>` | Searches titles, summaries, notes and addresses |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
+| `/ai` | Shows which AI and model sort your links |
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
@@ -76,15 +94,16 @@ Use one place at a time: starting the bot locally with the same token removes th
 | `lib/kalavara_stash/message_handler.rb` | Decides what to do with each message and command |
 | `lib/kalavara_stash/link_extractor.rb` | Splits a message into links and note |
 | `lib/kalavara_stash/metadata.rb`, `lib/kalavara_stash/http_client.rb` | Read title, description and text of a link |
-| `lib/kalavara_stash/claude_classifier.rb` | Asks Claude for the category |
+| `lib/kalavara_stash/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
+| `lib/kalavara_stash/categorizer/` | One file per AI; `base.rb` has the shared instructions and checks |
 | `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
 | `lib/kalavara_stash/notion_store.rb` | Saves to and reads from Notion |
 | `lib/kalavara_stash/webhook_server.rb` | Small web server for Render |
 
 ## Good to know
 
-- There is no fixed category list. Claude sees your existing categories and adds a new one only when nothing fits.
-- When Claude cannot answer, the link is saved under `Unsorted > To Review`, so nothing gets lost.
+- There is no fixed category list. The AI sees your existing categories and adds a new one only when nothing fits.
+- When the AI cannot answer, the link is saved under `Unsorted > To Review`, so nothing gets lost.
 - Private Instagram posts cannot be read. The bot then asks you for a few words.
 - Instagram thumbnail addresses stop working after some time.
 - With `YOUTUBE_API_KEY` the bot also reads YouTube descriptions and tags. Without it, it only knows the title and channel.

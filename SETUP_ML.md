@@ -12,13 +12,46 @@ Telegram-ൽ ഒരു link അയച്ചാൽ അത് എന്തിന�
 
 ഈ token ആർക്കും കൊടുക്കരുത്. ഇത് കിട്ടുന്നവർക്ക് നിങ്ങളുടെ bot നിയന്ത്രിക്കാൻ കഴിയും.
 
-## 2. Claude API key എടുക്കുക
+## 2. AI തിരഞ്ഞെടുത്ത് key എടുക്കുക
+
+Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്നത് ഒരു AI ആണ്. താഴെയുള്ള നാലിൽ **ഒരെണ്ണം മാത്രം** മതി. പിന്നീട് എപ്പോൾ വേണമെങ്കിലും മാറ്റാം.
+
+| `AI_PROVIDER` | ചെലവ് | Limit |
+|---|---|---|
+| `openrouter` | Free models ഉണ്ട് | മിനിറ്റിൽ 20, ദിവസം 50 requests. ഒരിക്കൽ $10 credit വാങ്ങിയാൽ ദിവസം 1,000 |
+| `groq` | Free plan | മിനിറ്റിൽ 30, ദിവസം 1,000 requests |
+| `gemini` | Free tier | AI Studio-യിൽ കാണാം. Google നിങ്ങളുടെ content ഉപയോഗിച്ചേക്കാം (താഴെ നോക്കുക) |
+| `claude` | Paid (credit വാങ്ങണം) | Account അനുസരിച്ച് |
+
+ഒരു link save ചെയ്യാൻ സാധാരണ ഒരു request മതി. Test ചെയ്യാൻ `openrouter` അല്ലെങ്കിൽ `groq` നല്ലതാണ്.
+
+**OpenRouter key (free):**
+
+1. [openrouter.ai](https://openrouter.ai/) തുറന്ന് sign in ചെയ്യുക.
+2. Keys എന്ന page-ൽ പോയി Create key അമർത്തുക.
+3. Key copy ചെയ്യുക. ഇതാണ് `OPENROUTER_API_KEY`.
+
+`OPENROUTER_MODEL=openrouter/free` എന്നു കൊടുത്താൽ ആ സമയത്ത് ലഭ്യമായ ഒരു free model OpenRouter തനിയെ തിരഞ്ഞെടുക്കും. ഓരോ തവണയും വേറെ model ആകാം, അതുകൊണ്ട് quality-യിൽ വ്യത്യാസം വരാം.
+
+**Groq key (free):**
+
+1. [console.groq.com](https://console.groq.com/) തുറന്ന് sign in ചെയ്യുക.
+2. API Keys എന്ന ഭാഗത്ത് Create API Key അമർത്തുക.
+3. Key copy ചെയ്യുക. ഇതാണ് `GROQ_API_KEY`.
+
+**Gemini key (free):**
+
+1. [aistudio.google.com](https://aistudio.google.com/) തുറന്ന് Google account ഉപയോഗിച്ച് sign in ചെയ്യുക.
+2. Get API key അമർത്തി പുതിയ key ഉണ്ടാക്കുക.
+3. Key copy ചെയ്യുക. ഇതാണ് `GEMINI_API_KEY`.
+
+**Claude key (paid):**
 
 1. [platform.claude.com](https://platform.claude.com/) തുറന്ന് login ചെയ്യുക.
 2. API keys എന്ന ഭാഗത്ത് പുതിയ key ഉണ്ടാക്കി copy ചെയ്യുക. ഇതാണ് `ANTHROPIC_API_KEY`.
-3. API ഉപയോഗിക്കാൻ account-ൽ credit വേണം. അത് Billing എന്ന ഭാഗത്ത് ചേർക്കാം.
+3. Billing എന്ന ഭാഗത്ത് credit ചേർക്കുക. Claude-ന്റെ chat subscription-ഉം API-യും വേറെയാണ്. API-ക്ക് പ്രത്യേകം പണം അടയ്ക്കണം.
 
-Claude-ന്റെ chat subscription-ഉം API-യും വേറെയാണ്. API-ക്ക് പ്രത്യേകം പണം അടയ്ക്കണം.
+**Privacy:** Link, അതിന്റെ title, caption അല്ലെങ്കിൽ page text, നിങ്ങളുടെ note, categories-ന്റെ പേരുകൾ എന്നിവയാണ് AI-യിലേക്ക് അയയ്ക്കുന്നത്. Gemini free tier-ൽ ഈ content Google-ന് അവരുടെ products മെച്ചപ്പെടുത്താൻ ഉപയോഗിക്കാം. OpenRouter-ൽ ഇത് model നടത്തുന്ന company-യെ ആശ്രയിച്ചിരിക്കും. Private ആയ കാര്യങ്ങൾ note-ൽ എഴുതാതിരിക്കുക.
 
 ## 3. Notion തയ്യാറാക്കുക
 
@@ -36,7 +69,7 @@ Project folder-ൽ terminal തുറന്ന് ഇത് run ചെയ്യ�
 cp .env.example .env
 ```
 
-IDE-യിൽ `.env` തുറന്ന് മുകളിൽ copy ചെയ്ത നാല് values ചേർക്കുക. `=` ചിഹ്നത്തിന്റെ ഇരുവശത്തും space പാടില്ല, quotes-ഉം വേണ്ട. `ALLOWED_USER_IDS` ഇപ്പോൾ ഒഴിച്ചിടാം.
+IDE-യിൽ `.env` തുറന്ന് മുകളിൽ copy ചെയ്ത values ചേർക്കുക. `AI_PROVIDER`-ന് നിങ്ങൾ തിരഞ്ഞെടുത്ത AI-യുടെ പേര് (`openrouter`, `groq`, `gemini`, `claude`) കൊടുക്കുക. ആ AI-യുടെ key മാത്രം മതി, ബാക്കി keys ഒഴിച്ചിടാം. `=` ചിഹ്നത്തിന്റെ ഇരുവശത്തും space പാടില്ല, quotes-ഉം വേണ്ട. `ALLOWED_USER_IDS` ഇപ്പോൾ ഒഴിച്ചിടാം.
 
 `.env` file git-ലേക്ക് പോകില്ല. അതിലെ keys മറ്റാർക്കും അയയ്ക്കരുത്.
 
@@ -59,6 +92,13 @@ docker compose up
 ```
 
 ഇനി ഒരു link അയച്ചു നോക്കൂ. ഈ list-ൽ ഇല്ലാത്തവർക്ക് bot ഉപയോഗിക്കാൻ കഴിയില്ല.
+
+### AI മാറ്റാൻ
+
+1. `.env`-ൽ `AI_PROVIDER` മാറ്റുക. ഉദാഹരണം: `AI_PROVIDER=groq`
+2. ആ AI-യുടെ key-യും `.env`-ൽ ഉണ്ടെന്ന് ഉറപ്പാക്കുക.
+3. Ctrl+C അമർത്തി bot നിർത്തി, `docker compose up` വീണ്ടും run ചെയ്യുക. (`docker compose restart` പോരാ, അത് `.env` വീണ്ടും വായിക്കില്ല.)
+4. Bot-ന് `/ai` അയച്ചാൽ ഇപ്പോൾ ഏത് AI ആണ് എന്നു കാണാം.
 
 ## 6. Tests run ചെയ്യുക
 
@@ -88,6 +128,7 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 - `/list Recipes`: ആ category-യിലെ പുതിയ 10 links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
+- `/ai`: ഇപ്പോൾ ഉപയോഗിക്കുന്ന AI-യും model-ഉം
 - `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
 
 ## പ്രശ്നങ്ങൾ വന്നാൽ
@@ -99,5 +140,7 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 | `Notion rejected the token` | `NOTION_TOKEN` ശരിയാണോ എന്നു നോക്കുക |
 | `Notion cannot find the database` | Connections-ൽ integration ചേർത്തോ എന്നു നോക്കുക (step 3) |
 | `Sorry, KalavaraStash is a private bot.` | `/myid` തരുന്ന number `ALLOWED_USER_IDS`-ൽ ചേർത്ത് bot restart ചെയ്യുക |
-| Link `Unsorted` ആയി save ആകുന്നു | Claude മറുപടി തന്നില്ല. `ANTHROPIC_API_KEY`-യും credit-ഉം നോക്കുക |
+| `AI_PROVIDER=... needs a value for ...` | ആ AI-യുടെ key `.env`-ൽ ചേർക്കുക |
+| `The free limit (or rate limit) of ... is reached` | Free limit കഴിഞ്ഞു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക, അല്ലെങ്കിൽ വേറെ `AI_PROVIDER` ഉപയോഗിക്കുക |
+| Link `Unsorted` ആയി save ആകുന്നു | AI മറുപടി തന്നില്ല. Bot അയച്ച message-ൽ കാരണം കാണാം. Key-യും limit-ഉം നോക്കുക |
 | `Cannot connect to the Docker daemon` | Docker Desktop തുറക്കുക |

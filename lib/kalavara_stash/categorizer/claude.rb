@@ -1,0 +1,43 @@
+require "anthropic"
+require_relative "base"
+
+module KalavaraStash
+  module Categorizer
+    # Anthropic's Claude, with the official SDK. Needs paid credits.
+    class Claude < Base
+      def initialize(api_key:, model:, **client_options)
+        super(api_key: api_key, model: model)
+        @client = Anthropic::Client.new(api_key: api_key, timeout: 60, **client_options)
+      end
+
+      private
+
+      def ask(prompt)
+        message = @client.messages.create(
+          model: model,
+          max_tokens: MAX_TOKENS,
+          system_: INSTRUCTIONS,
+          messages: [{ role: "user", content: prompt }],
+          output_config: {
+            effort: "low", # a simple task: keeps it fast and cheap
+            format: { type: "json_schema", schema: SCHEMA }
+          }
+        )
+        read_text(message)
+      rescue Anthropic::Errors::APIStatusError => e
+        raise api_error(e.status, e.type)
+      rescue Anthropic::Errors::APIConnectionError
+        raise Error, "Could not reach Claude."
+      end
+
+      # stop_reason says why Claude stopped. Only a complete answer is useful.
+      def read_text(message)
+        case message.stop_reason
+        when :refusal then raise Error, "Claude declined to classify this link."
+        when :max_tokens then raise Error, "Claude's answer was cut off."
+        end
+        message.content.find { |block| block.type == :text }&.text
+      end
+    end
+  end
+end

@@ -23,8 +23,8 @@ module KalavaraStash
       assert_equal [nil, "unknown"], @taxonomy.split_query("unknown")
     end
 
-    def test_claude_does_not_see_unsorted
-      assert_equal({ "Recipes" => ["Soups"], "Web Development" => ["Ruby"] }, @taxonomy.for_claude)
+    def test_ai_does_not_see_unsorted
+      assert_equal({ "Recipes" => ["Soups"], "Web Development" => ["Ruby"] }, @taxonomy.for_ai)
     end
   end
 end

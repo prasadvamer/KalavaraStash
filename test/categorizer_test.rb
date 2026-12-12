@@ -1,0 +1,201 @@
+require "webrick"
+require_relative "test_helper"
+require_relative "../lib/kalavara_stash/categorizer"
+require_relative "../lib/kalavara_stash/metadata"
+
+module KalavaraStash
+  class CategorizerTest < Minitest::Test
+    ANSWER = { title: "Soft Appam", category: "Recipes", subcategory: "Breakfasts", is_new_category: false,
+               is_new_subcategory: true, summary: "How to make appam.", tags: %w[appam kerala],
+               confidence: "high" }.freeze
+    INFO = Metadata::Info.new(url: "https://example.com", platform: "Web", title: "Appam")
+
+    # Replaces the network: remembers the requests and gives prepared answers.
+    def stub_http(provider, *answers)
+      requests = []
+      provider.define_singleton_method(:post_json) do |url, headers, body|
+        requests << { url: url, headers: headers, body: body }
+        answers.shift
+      end
+      requests
+    end
+
+    def categorize(provider)
+      provider.categorize(INFO, note: "sunday", categories: { "Recipes" => ["Soups"] })
+    end
+
+    def openai_answer(text, finish_reason: "stop")
+      { "choices" => [{ "finish_reason" => finish_reason, "message" => { "content" => text } }] }
+    end
+
+    def gemini_answer(text, finish_reason: "STOP")
+      { "candidates" => [{ "finishReason" => finish_reason,
+                           "content" => { "parts" => [{ "text" => "hm", "thought" => true }, { "text" => text }] } }] }
+    end
+
+    def groq = Categorizer::Groq.new(api_key: "k", model: "openai/gpt-oss-120b")
+    def open_router = Categorizer::OpenRouter.new(api_key: "k", model: "openrouter/free")
+    def gemini = Categorizer::Gemini.new(api_key: "k", model: "gemini-3.8-flash")
+
+    # --- Choosing the provider ---
+
+    def test_claude_is_the_default
+      provider = Categorizer.from_settings("ANTHROPIC_API_KEY" => "k")
+      assert_equal ["Claude", "claude-haiku-5-5"], [provider.name, provider.model]
+    end
+
+    def test_switching_provider_and_model
+      provider = Categorizer.from_settings("AI_PROVIDER" => " Groq ", "GROQ_API_KEY" => "k")
+      assert_equal ["Groq", "openai/gpt-oss-120b"], [provider.name, provider.model]
+
+      provider = Categorizer.from_settings("AI_PROVIDER" => "gemini", "GEMINI_API_KEY" => "k",
+                                           "GEMINI_MODEL" => "gemini-3.5-flash-lite")
+      assert_equal ["Gemini", "gemini-3.5-flash-lite"], [provider.name, provider.model]
+
+      provider = Categorizer.from_settings("AI_PROVIDER" => "openrouter", "OPENROUTER_API_KEY" => "k",
+                                           "OPENROUTER_MODEL" => "")
+      assert_equal ["OpenRouter", "openrouter/free"], [provider.name, provider.model]
+    end
+
+    def test_missing_key_names_the_setting
+      error = assert_raises(Categorizer::ConfigError) do
+        Categorizer.from_settings("AI_PROVIDER" => "openrouter", "ANTHROPIC_API_KEY" => "k")
+      end
+      assert_includes error.message, "OPENROUTER_API_KEY"
+    end
+
+    def test_unknown_provider
+      error = assert_raises(Categorizer::ConfigError) { Categorizer.from_settings("AI_PROVIDER" => "gemnii") }
+      assert_includes error.message, "claude, gemini, groq, openrouter"
+    end
+
+    # --- Gemini ---
+
+    def test_gemini
+      provider = gemini
+      requests = stub_http(provider, [200, gemini_answer(ANSWER.to_json)])
+      assert_equal "Breakfasts", categorize(provider)[:subcategory]
+
+      request = requests.first
+      assert request[:url].end_with?("/models/gemini-3.8-flash:generateContent")
+      assert_equal "k", request[:headers]["x-goog-api-key"]
+      assert_equal "application/json", request[:body][:generationConfig][:responseMimeType]
+      assert_equal Categorizer::Base::SCHEMA, request[:body][:generationConfig][:responseJsonSchema]
+      prompt = request[:body][:contents][0][:parts][0][:text]
+      assert_includes prompt, "sunday"
+      assert_includes prompt, "Soups"
+    end
+
+    def test_gemini_problems
+      { [429, { "error" => { "message" => "quota" } }] => Categorizer::RateLimited,
+        [200, { "promptFeedback" => { "blockReason" => "SAFETY" } }] => Categorizer::Error,
+        [200, gemini_answer("{", finish_reason: "MAX_TOKENS")] => Categorizer::Error }.each do |answer, error|
+        provider = gemini
+        stub_http(provider, answer)
+        assert_raises(error) { categorize(provider) }
+      end
+    end
+
+    # --- Groq and OpenRouter ---
+
+    def test_groq
+      provider = groq
+      requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
+      assert_equal "Recipes", categorize(provider)[:category]
+
+      request = requests.first
+      assert_equal "https://api.groq.com/openai/v1/chat/completions", request[:url]
+      assert_equal "Bearer k", request[:headers]["Authorization"]
+      assert_equal "openai/gpt-oss-120b", request[:body][:model]
+      assert_equal "json_schema", request[:body][:response_format][:type]
+      assert request[:body][:response_format][:json_schema][:strict]
+    end
+
+    def test_groq_rate_limit
+      provider = groq
+      stub_http(provider, [429, { "error" => { "message" => "limit" } }])
+      error = assert_raises(Categorizer::RateLimited) { categorize(provider) }
+      assert_includes error.message, "free limit"
+    end
+
+    def test_open_router
+      provider = open_router
+      requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
+      assert_equal "Recipes", categorize(provider)[:category]
+      assert_equal "https://openrouter.ai/api/v1/chat/completions", requests.first[:url]
+      assert_equal "KalavaraStash", requests.first[:headers]["X-OpenRouter-Title"]
+    end
+
+    def test_open_router_tries_again_without_schema
+      provider = open_router
+      requests = stub_http(provider, [400, { "error" => { "message" => "no json_schema" } }],
+                           [200, openai_answer("Sure!\n```json\n#{ANSWER.to_json}\n```")])
+      assert_equal "Recipes", categorize(provider)[:category]
+      assert_equal 2, requests.size
+      refute requests.last[:body].key?(:response_format)
+      assert_includes requests.last[:body][:messages][0][:content], "JSON schema"
+    end
+
+    def test_open_router_tries_only_twice
+      provider = open_router
+      requests = stub_http(provider, [400, {}], [400, {}])
+      assert_raises(Categorizer::Error) { categorize(provider) }
+      assert_equal 2, requests.size
+    end
+
+    def test_open_router_error_inside_a_200_answer
+      provider = open_router
+      stub_http(provider, [200, { "error" => { "code" => 429, "message" => "limit" } }])
+      assert_raises(Categorizer::RateLimited) { categorize(provider) }
+    end
+
+    def test_bad_answers
+      [nil, "", "I cannot do that", "{\"title\": \"only a title\"}", "{broken}"].each do |text|
+        provider = groq
+        stub_http(provider, [200, openai_answer(text)])
+        assert_raises(Categorizer::Error, text.inspect) { categorize(provider) }
+      end
+    end
+
+    # --- Claude ---
+
+    # A tiny web server on this machine plays the Claude API, because the SDK
+    # sends the requests itself.
+    def ask_claude(status: 200, stop_reason: "end_turn")
+      reply = { id: "msg_1", type: "message", role: "assistant", model: "claude-haiku-5-5",
+                content: [{ type: "text", text: ANSWER.to_json }], stop_reason: stop_reason,
+                stop_sequence: nil, usage: { input_tokens: 1, output_tokens: 1 } }
+      reply = { type: "error", error: { type: "rate_limit_error", message: "slow" } } if status == 429
+      requests = []
+      server = WEBrick::HTTPServer.new(Port: 0, BindAddress: "127.0.0.1", AccessLog: [],
+                                       Logger: WEBrick::Log.new(File::NULL))
+      server.mount_proc("/v1/messages") do |req, res|
+        requests << JSON.parse(req.body)
+        res.status = status
+        res["Content-Type"] = "application/json"
+        res.body = reply.to_json
+      end
+      thread = Thread.new { server.start }
+      provider = Categorizer::Claude.new(api_key: "k", model: "claude-haiku-5-5", max_retries: 0,
+                                         base_url: "http://127.0.0.1:#{server.config[:Port]}")
+      [categorize(provider), requests.first]
+    ensure
+      server.shutdown
+      thread.join
+    end
+
+    def test_claude
+      answer, request = ask_claude
+      assert_equal "Recipes", answer[:category]
+      assert_equal "claude-haiku-5-5", request["model"]
+      assert_equal "low", request["output_config"]["effort"]
+      assert_equal "json_schema", request["output_config"]["format"]["type"]
+    end
+
+    def test_claude_problems
+      assert_raises(Categorizer::RateLimited) { ask_claude(status: 429) }
+      assert_raises(Categorizer::Error) { ask_claude(stop_reason: "refusal") }
+      assert_raises(Categorizer::Error) { ask_claude(stop_reason: "max_tokens") }
+    end
+  end
+end
