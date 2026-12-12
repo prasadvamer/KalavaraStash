@@ -24,10 +24,10 @@ module KalavaraStash
       🔍 Search - I ask for a word
       👥 All or 👤 Mine - everyone's links, or only yours. ● marks your choice.
 
-      You can also type commands:
-      /categories - all categories with counts
-      /list <Category> [Sub-category] - latest 10 links
-      /recent - latest 10 links
+      You can also type commands. They open the same pages:
+      /categories - all categories
+      /categories Food - open one category
+      /recent - the latest links
       /search <word> - search titles, summaries and notes
       /delete - reply with this to a "Saved" message to delete that link
       /who - who uses this bot
@@ -36,8 +36,8 @@ module KalavaraStash
       /myid - your Telegram user id
       /help - this message
 
-      Add "mine", "all" or @Name to /categories, /list, /recent and /search to choose whose links you see:
-      /list Food mine
+      Add "mine", "all" or @Name to /categories, /recent and /search to choose whose links you see:
+      /categories Food mine
       /search pasta @Vamer
 
       The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
@@ -49,8 +49,7 @@ module KalavaraStash
     COMMANDS = {
       "start" => "Show the buttons and the help",
       "recent" => "Latest links",
-      "categories" => "All categories with counts",
-      "list" => "Links of a category",
+      "categories" => "Tap through your categories",
       "search" => "Search your saved links",
       "delete" => "Reply to a Saved message to delete it",
       "who" => "Who uses this bot",
@@ -133,7 +132,7 @@ module KalavaraStash
       reply(chat_id, "Something went wrong. Please try again.")
     end
 
-    # "/list@MyBot Recipes" -> ["/list", "Recipes"]. Returns nil for normal text.
+    # "/categories@MyBot Food" -> ["/categories", "Food"]. Returns nil for normal text.
     def parse_command(text)
       return unless text.start_with?("/")
 
@@ -146,7 +145,7 @@ module KalavaraStash
       when "/start", "/help" then reply(chat_id, HELP)
       when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
       when "/who" then reply(chat_id, "Who uses this bot:\n#{@users.allowed_names.map { |name| "• #{name}" }.join("\n")}")
-      when "/categories", "/recent", "/list", "/search" then show(chat_id, user_id, command, args)
+      when "/categories", "/recent", "/search" then show(chat_id, user_id, command, args)
       when "/refresh"
         items = @store.all
         @taxonomy.reload(Taxonomy.pairs(items))
@@ -310,13 +309,14 @@ module KalavaraStash
 
     # --- Showing links ---------------------------------------------------------
 
+    # A typed command and the button for it both end here, so they look the same.
+    # A typed "mine" or "@Name" counts for this page only, not for the next ones.
     def show(chat_id, user_id, command, args)
       whose, args = Scope.parse(args, users: @users, user_id: user_id, default: chosen_scope(user_id))
       options = { user_id: whose, viewer: user_id }
       case command
-      when "/categories" then reply(chat_id, @browser.categories_text(**options))
+      when "/categories" then categories(chat_id, args, options)
       when "/recent" then show_page(chat_id, @browser.recent(**options))
-      when "/list" then list(chat_id, args, options)
       when "/search" then search(chat_id, args, options)
       end
     end
@@ -327,8 +327,7 @@ module KalavaraStash
       when BottomKeyboard::HELP then reply(chat_id, HELP)
       when BottomKeyboard::RECENT then show(chat_id, user_id, "/recent", "")
       when BottomKeyboard::SEARCH then show(chat_id, user_id, "/search", "")
-      when BottomKeyboard::CATEGORIES
-        show_page(chat_id, @browser.categories(user_id: chosen_scope(user_id), viewer: user_id))
+      when BottomKeyboard::CATEGORIES then show(chat_id, user_id, "/categories", "")
       when *BottomKeyboard::MINE_LABELS then choose_scope(chat_id, user_id, only_mine: true)
       when *BottomKeyboard::ALL_LABELS then choose_scope(chat_id, user_id, only_mine: false)
       end
@@ -344,17 +343,18 @@ module KalavaraStash
     # nil = everyone
     def chosen_scope(user_id) = (user_id if @only_mine[user_id])
 
-    def list(chat_id, args, options)
+    # args: nothing, a category, or a category and a sub-category
+    def categories(chat_id, args, options)
       return show_page(chat_id, @browser.categories(**options)) if args.empty?
 
       category, rest = @taxonomy.split_query(args)
-      return reply(chat_id, "No category \"#{args}\". See /categories") unless category
-      return show_page(chat_id, @browser.links(category, **options)) if rest.empty?
+      return show_page(chat_id, @browser.categories(**options), note: "No category \"#{args}\".") unless category
+      return show_page(chat_id, @browser.subcategories(category, **options)) if rest.empty?
 
       subcategory = @taxonomy.find_subcategory(category, rest)
-      return reply(chat_id, "No sub-category \"#{rest}\" in #{category}. See /categories") unless subcategory
+      return show_page(chat_id, @browser.links(category, subcategory, **options)) if subcategory
 
-      show_page(chat_id, @browser.links(category, subcategory, **options))
+      show_page(chat_id, @browser.subcategories(category, **options), note: "No sub-category \"#{rest}\" in #{category}.")
     end
 
     def search(chat_id, word, options)
@@ -367,11 +367,13 @@ module KalavaraStash
     end
 
     # message_id: the message to replace. Without it we send a new one.
-    def show_page(chat_id, view, message_id: nil)
+    # note: a line above the page
+    def show_page(chat_id, view, message_id: nil, note: nil)
+      text = [note, view.text].compact.join("\n\n")
       buttons = { inline_keyboard: view.rows } if view.rows.any?
-      return reply(chat_id, view.text, reply_markup: buttons) if message_id.nil? || view.text.size > MESSAGE_LIMIT
+      return reply(chat_id, text, reply_markup: buttons) if message_id.nil? || text.size > MESSAGE_LIMIT
 
-      edit(chat_id, message_id, view.text, reply_markup: buttons)
+      edit(chat_id, message_id, text, reply_markup: buttons)
     end
 
     # --- Sending ---------------------------------------------------------------

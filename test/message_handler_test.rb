@@ -173,16 +173,16 @@ module KalavaraStash
     def test_lists_show_everyone_by_default_with_names
       @handler.handle(incoming("/help", from: FRIEND)) # the bot learns the name "Test"
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
-      @handler.handle(incoming("/list recipes"))
-      assert_equal [:in_category, "Recipes", nil], @store.calls.last
-      assert @api.last_text.start_with?("Recipes (everyone)\n\n1. Payasam — Prasad\n")
+      @handler.handle(incoming("/categories recipes desserts"))
+      assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
+      assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1. Payasam — Prasad\n")
       assert_includes @api.last_text, "2. Halwa — Test\n"
     end
 
     def test_scopes_reach_the_store
       { "/recent mine" => [:latest, FRIEND],
         "/recent" => [:latest, nil],
-        "/list Recipes desserts @prasad" => [:in_category, "Recipes", "Desserts", OWNER],
+        "/categories Recipes desserts @prasad" => [:in_category, "Recipes", "Desserts", OWNER],
         "/search @Prasad rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
         @handler.handle(incoming(text, from: FRIEND))
         assert_equal call, @store.calls.last, text
@@ -192,13 +192,15 @@ module KalavaraStash
 
     def test_categories_are_counted_per_person
       @handler.handle(incoming("/categories"))
-      assert_equal "Categories (everyone)\n\nRecipes (1)\n  - Desserts (1)", @api.last_text
+      assert_equal "Categories (everyone)\nTap one to open it.", @api.last_text
+      assert_equal ["Recipes (1)"], inline_labels
       assert_empty @store.calls
 
       @store.items = [item("A", OWNER), item("B", OWNER)]
       @handler.handle(incoming("/categories mine"))
       assert_equal [:all, OWNER], @store.calls.last
-      assert_equal "Categories (only mine)\n\nRecipes (2)\n  - Desserts (2)", @api.last_text
+      assert_equal "Categories (only mine)\nTap one to open it.", @api.last_text
+      assert_equal ["Recipes (2)"], inline_labels
     end
 
     def test_unknown_name
@@ -243,8 +245,8 @@ module KalavaraStash
       assert_equal [PLAIN_ID], @store.trashed
       assert_equal 7, @api.edited.last[:message_id]
       assert_includes @api.edited.last[:text], "30 days"
-      @handler.handle(incoming("/categories")) # Desserts had one link, so it is gone
-      refute_includes @api.last_text, "Desserts"
+      @handler.handle(incoming("/categories recipes")) # Desserts had one link, so it is gone
+      assert_equal ["All in Recipes (1)", "Break Fast (1)", "⬅ Categories"], inline_labels
 
       press("yes:#{PLAIN_ID}") # pressed twice
       assert_equal MessageHandler::ALREADY_DELETED, @api.edited.last[:text]
@@ -424,15 +426,67 @@ module KalavaraStash
       assert_empty @api.sent + @api.edited
     end
 
-    def test_list_without_a_category_shows_the_buttons
-      say("/list")
+    # What the bot sends after this text, without the history before it.
+    def answer_to(text)
+      say(text)
+      @api.sent.last
+    end
+
+    def test_commands_answer_like_the_buttons
+      @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
+      { "/recent" => "🕒 Recent", "/categories" => "🗂 Categories",
+        "/search" => "🔍 Search", "/help" => "❓ Help", "/start" => "❓ Help" }.each do |command, label|
+        ["○ 👥 All", "○ 👤 Mine"].each do |choice| # both follow the choice of the user
+          say(choice)
+          assert_equal answer_to(label), answer_to(command), command
+        end
+      end
+    end
+
+    def test_a_typed_scope_opens_the_filtered_page_once
+      @store.items = [item("Payasam", OWNER)]
+      { "/recent mine" => "🕒 Recent", "/categories mine" => "🗂 Categories" }
+        .each do |command, label|
+        typed = answer_to(command)
+        refute_equal typed, answer_to(label) # the next page shows everyone again
+        say("○ 👤 Mine")
+        assert_equal typed, answer_to(label)
+        say("○ 👥 All")
+      end
+    end
+
+    def test_categories_opens_the_same_pages_as_tapping
+      @store.items = [item("Payasam", OWNER)]
+      category = button_data(answer_to("/categories mine")).first
+      typed = answer_to("/categories recipes mine")
+      press(category)
+      assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
+
+      typed = answer_to("/categories recipes desserts mine")
+      press(button_data(@api.edited.last)[1])
+      assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
+    end
+
+    def test_unknown_commands
+      ["/list Recipes", "/something"].each do |text| # /list existed in an older version
+        say(text)
+        assert_equal "I don't know that command. Try /help", @api.last_text
+      end
+    end
+
+    def test_categories_with_an_unknown_name_offers_the_buttons
+      say("/categories Travel")
+      assert_equal "No category \"Travel\".\n\nCategories (everyone)\nTap one to open it.", @api.last_text
       assert_equal ["Recipes (1)"], inline_labels
+      say("/categories Recipes Soups")
+      assert @api.last_text.start_with?("No sub-category \"Soups\" in Recipes.\n\nRecipes (everyone)")
+      assert_equal ["All in Recipes (1)", "Desserts (1)", "⬅ Categories"], inline_labels
     end
 
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help list myid recent refresh search start who], names.sort
+      assert_equal %w[ai categories delete help myid recent refresh search start who], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")

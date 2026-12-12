@@ -54,19 +54,6 @@ module KalavaraStash
 
     # --- Categories ---
 
-    # Everything as one text, for /categories.
-    def categories_text(user_id:, viewer:)
-      return NOTHING_SAVED if @taxonomy.empty?
-
-      tree = tree_of(user_id)
-      return "#{heading('Categories', user_id, viewer)}: nothing found." if tree.empty?
-
-      groups = tree.map do |category, subs|
-        ["#{category} (#{subs.values.sum})", *subs.map { |name, count| "  - #{name} (#{count})" }].join("\n")
-      end
-      [heading("Categories", user_id, viewer), *groups].join("\n\n")
-    end
-
     def categories(user_id:, viewer:, page: 0)
       return View.new(NOTHING_SAVED, []) if @taxonomy.empty?
 

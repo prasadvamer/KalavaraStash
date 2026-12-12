@@ -93,11 +93,12 @@ The **☰ Menu** button of Telegram shows all commands with a short description.
 
 ## Commands
 
+Commands open the same pages as the buttons. With a name or a word behind them, they go straight to the right page.
+
 | Command | What it does |
 |---|---|
-| `/categories` | All categories and sub-categories with counts |
-| `/list <Category> [Sub-category]` | Links of a category, with the name of the person who saved each one. Without a category: the category buttons |
-| `/recent` | Latest links |
+| `/categories [Category] [Sub-category]` | The category buttons with counts, like **🗂 Categories**. `/categories Food` shows the sub-categories of Food, `/categories Food Snacks` shows the links |
+| `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
@@ -106,11 +107,11 @@ The **☰ Menu** button of Telegram shows all commands with a short description.
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
-`/categories`, `/list`, `/recent` and `/search` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for one command:
+`/categories`, `/recent` and `/search` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
 
 | Word | Shows | Example |
 |---|---|---|
-| `mine` | Only your links | `/list Food mine`, `/categories mine` |
+| `mine` | Only your links | `/categories Food mine`, `/recent mine` |
 | `all` | The links of everyone | `/recent all` |
 | `@Name` | Only the links of one person | `/recent @Vamer`, `/search pasta @Vamer` |
 
@@ -120,7 +121,7 @@ Capital letters do not matter. These words are never part of the search, so `/se
 
 There are two ways. Both ask "Yes" or "No" first.
 
-- Press **🗑 Delete** under a "Saved" message, or **🗑 1**, **🗑 2** ... under the results of `/list`, `/recent` and `/search`. The numbers are the numbers in the list.
+- Press **🗑 Delete** under a "Saved" message, or **🗑 1**, **🗑 2** ... under every list of links. The numbers are the numbers in the list.
 - Reply to a "Saved" message with `/delete`. This works for links that were saved since the bot has this function. For older ones use the buttons under a list.
 
 Everyone can delete only their own links, also the owner of the bot. Lists show buttons only for your own links.

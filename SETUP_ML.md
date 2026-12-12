@@ -160,25 +160,28 @@ Telegram-ന്റെ **☰ Menu** button അമർത്തിയാൽ എല�
 
 ### Commands
 
-- `/categories`: എല്ലാ categories-ഉം എണ്ണവും
-- `/list Recipes`: ആ category-യിലെ പുതിയ 10 links
+Commands അയച്ചാലും buttons അമർത്തുമ്പോൾ കാണുന്ന അതേ pages തന്നെ വരും.
+
+- `/categories`: categories-ന്റെ buttons, എണ്ണം സഹിതം
+- `/categories Recipes`: ആ category-യിലെ sub-categories
+- `/categories Recipes Desserts`: ആ sub-category-യിലെ links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
 - `/who`: ഈ bot ഉപയോഗിക്കുന്നവരുടെ പേരുകൾ
 - `/ai`: ഇപ്പോൾ ഉപയോഗിക്കുന്ന AI-യും model-ഉം
 - `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
 
-`/categories`, `/list`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
+`/categories`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. താഴെയുള്ള വാക്കുകൾ ആ ഒരു page-ന് മാത്രമേ ബാധകമാകൂ. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
 
-- സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/list Food mine`, `/recent mine`, `/categories mine`
+- സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/categories mine`, `/categories Food mine`, `/recent mine`
 - എല്ലാവരുടെയും links കാണാൻ `all` ചേർക്കുക: `/recent all`
-- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/list Food @Vamer`, `/search pasta @Vamer`
+- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/categories Food @Vamer`, `/search pasta @Vamer`
 
 ### Link delete ചെയ്യാൻ
 
 രണ്ട് വഴികളുണ്ട്. രണ്ടിലും delete ചെയ്യുന്നതിന് മുമ്പ് bot `Yes` അല്ലെങ്കിൽ `No` ചോദിക്കും.
 
-- `Saved` message-ന്റെ താഴെയുള്ള **🗑 Delete** button അമർത്തുക. `/list`, `/recent`, `/search` എന്നിവയുടെ താഴെ **🗑 1**, **🗑 2** എന്നിങ്ങനെ buttons കാണാം. List-ലെ അതേ numbers ആണ് ഇവ.
+- `Saved` message-ന്റെ താഴെയുള്ള **🗑 Delete** button അമർത്തുക. Links-ന്റെ ഓരോ list-ന്റെയും താഴെ **🗑 1**, **🗑 2** എന്നിങ്ങനെ buttons കാണാം. List-ലെ അതേ numbers ആണ് ഇവ.
 - `Saved` message-ന് reply ആയി `/delete` അയയ്ക്കുക. ഈ feature വരുന്നതിന് മുമ്പ് save ചെയ്ത links-ന് list-ന്റെ താഴെയുള്ള buttons ഉപയോഗിക്കുക.
 
 ഓരോരുത്തർക്കും സ്വന്തം links മാത്രമേ delete ചെയ്യാൻ കഴിയൂ. Bot-ന്റെ owner-നും അങ്ങനെ തന്നെ.
