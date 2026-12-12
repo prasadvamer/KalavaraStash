@@ -25,6 +25,10 @@ module KalavaraStash
 
     def test_revisit_button? = @settings["test_revisit_button"] == true
 
+    # The bot speaks by name to the two or more people who use it. Their names come from
+    # USER_NAMES, see Users.
+    def tailored_mode? = @settings["tailored_mode"] == true
+
     # A missing or wrong value counts as the default.
     def test_revisit_minutes
       minutes = @settings["test_revisit_minutes"]

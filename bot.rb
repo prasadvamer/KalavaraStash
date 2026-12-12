@@ -50,7 +50,12 @@ Telegram::Bot.configure { |config| config.connection_timeout = 30 }
 # We only need normal messages and pressed buttons (not edits, reactions and so on).
 bot = Telegram::Bot::Client.new(token, allowed_updates: KalavaraStash::MessageHandler::UPDATES)
 
-users = KalavaraStash::Users.from_settings(ENV)
+begin
+  users = KalavaraStash::Users.from_settings(ENV, features.tailored_mode?)
+rescue KalavaraStash::Users::Error => e
+  abort "#{e.message} Change it in .env, or turn tailored_mode off in config/features.yml."
+end
+logger.info("Tailored mode: on (config/features.yml)") if users.tailored?
 logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owner_id
 
 begin

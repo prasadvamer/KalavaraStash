@@ -53,6 +53,18 @@ The bot stores the name in the Notion column `Saved by` and the Telegram user id
 
 **Older links** have no `Saved by ID`. They belong to the first id in `ALLOWED_USER_IDS`, in filters and in the lists.
 
+### Tailored mode
+
+For a bot that is tailored for a few people, 2 or more. The texts and buttons then speak to you by name: `/start` greets you, and instead of "everyone" you see your names.
+
+1. In `.env`, put two or more ids in `ALLOWED_USER_IDS` and a different name for each in `USER_NAMES`, for example `USER_NAMES=111:Person A,222:Person B`. The names stay in `.env` and never go into git.
+2. Set `tailored_mode: true` in `config/features.yml`.
+3. Stop the bot with Ctrl+C and run `docker compose up` again. On Render, add `USER_NAMES` in the dashboard first.
+
+With fewer than two ids, or when a name is missing or used twice, the bot does not start and the log says what to change. Find your ids with `/myid` before you turn it on.
+
+The buttons at the bottom are one for each name, and **👥 Both** (two people) or **👥 All of us** (more people), instead of **👥 All** and **👤 Mine**. In commands, `both` means the same as `all`.
+
 ## Choosing the AI
 
 Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys can stay empty.
@@ -170,6 +182,7 @@ The file `config/features.yml` contains the settings of some features. It is par
 |---|---|---|
 | `test_revisit_button` | `false` | `true` shows **🧪 Test revisit** next to the revisit buttons. This revisit also comes at night, and then works like a normal one. The bot looks for revisits every minute instead of every 5 minutes |
 | `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
+| `tailored_mode` | `false` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
 
 On Render, commit and push the change instead.
 

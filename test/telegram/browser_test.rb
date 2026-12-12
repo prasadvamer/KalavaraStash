@@ -87,6 +87,29 @@ module KalavaraStash
       refute_includes labels(new_browser.recent(user_id: nil, viewer: ME)).flatten, "👥 All"
     end
 
+    def test_tailored_mode
+      @users = Users.new(allowed_ids: [ME, FRIEND], names: { ME => "Person A", FRIEND => "Person B" }, tailored: true)
+      @users.learn([NotionStore::Item.new(saved_by: "Old user", saved_by_id: 333)])
+      @browser = new_browser
+      assert_equal "Categories (Person A & Person B)\nTap one to open it.", @browser.categories(user_id: nil, viewer: ME).text
+
+      view = @browser.search("a", user_id: nil, viewer: ME)
+      assert_equal "Results for \"a\" (Person A & Person B)", view.text.lines.first.chomp
+      assert_equal ["✓ 👥 Both", "Person A", "Person B"], labels(view).first
+      other = tap(view, "Person B")
+      assert_equal "Results for \"a\" (only Person B)", other.text.lines.first.chomp
+      assert_equal view, tap(other, "👥 Both")
+      assert_equal "Results for \"a\" (only mine)", tap(other, "Person A").text.lines.first.chomp
+    end
+
+    def test_tailored_mode_for_three
+      @users = Users.new(allowed_ids: [ME, FRIEND, 333], tailored: true,
+                         names: { ME => "Person A", FRIEND => "Person B", 333 => "Person C" })
+      view = new_browser.recent(user_id: nil, viewer: ME)
+      assert_equal "Latest links (Person A, Person B & Person C)", view.text.lines.first.chomp
+      assert_equal ["✓ 👥 All of us", "Person A", "Person B", "Person C"], labels(view).first
+    end
+
     def test_pages_of_links
       @store.items = (1..21).map { |number| item("Link #{number}", "Recipes", "Desserts", ME) }
       first = new_browser.recent(user_id: nil, viewer: ME)

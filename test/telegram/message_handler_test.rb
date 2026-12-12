@@ -85,11 +85,10 @@ module KalavaraStash
       @handler = new_handler
     end
 
-    def new_handler
+    def new_handler(users: Users.new(allowed_ids: [OWNER, FRIEND], names: { OWNER => "Prasad" }))
       MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([["Recipes", "Desserts"]]),
                          metadata: Metadata.new(http: @http), categorizer: @categorizer,
-                         users: Users.new(allowed_ids: [OWNER, FRIEND], names: { OWNER => "Prasad" }),
-                         logger: Logger.new(nil))
+                         users: users, logger: Logger.new(nil))
     end
 
     # Builds a message the way Telegram sends it.
@@ -507,6 +506,136 @@ module KalavaraStash
         "search" => BottomKeyboard::SEARCH, "help" => BottomKeyboard::HELP }.each do |command, label|
         assert_equal icons[command], label.split.first
       end
+    end
+
+    # --- Tailored mode ---
+
+    def tailored_mode
+      @handler = new_handler(users: Users.new(allowed_ids: [OWNER, FRIEND], tailored: true,
+                                              names: { OWNER => "Person A", FRIEND => "Person B" }))
+    end
+
+    def test_without_tailored_mode_nobody_is_greeted
+      say("/start")
+      assert_equal MessageHandler::HELP.strip, @api.last_text.strip
+      assert_includes @api.last_text, "Everyone shares the same categories."
+    end
+
+    def test_tailored_start_and_help_speak_to_each_person
+      tailored_mode
+      { OWNER => ["Person A", "Person B"], FRIEND => ["Person B", "Person A"] }.each do |id, (name, other)|
+        say("/start", from: id)
+        start = @api.last_text
+        assert start.start_with?("Hi #{name}! 👋\n\nKalavaraStash for Person A & Person B\n")
+        assert_includes start, "👥 Both, 👤 Person A or 👤 Person B - whose links you see."
+        assert_includes start, "/search pasta @#{other}\n"
+        assert_includes start, "📌 for the link of #{other}."
+        assert_includes start, "You and #{other} share the same categories."
+        refute_match(/everyone|somebody else|Vamer|%\{/i, start)
+
+        say("/help", from: id)
+        assert start.end_with?(@api.last_text)
+        assert_equal @api.last_text, answer_to("❓ Help")[:text] if id == OWNER
+      end
+    end
+
+    def test_tailored_keyboard_chooses_both_or_one_person
+      tailored_mode
+      say("/start")
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"], ["❓ Help"]],
+                   bottom_labels
+      [["○ 👤 Person B", FRIEND, "👤 Now showing only links from Person B.", ["○ 👥 Both", "○ 👤 Person A", "● 👤 Person B"]],
+       ["○ 👤 Person A", OWNER, "👤 Now showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]],
+       ["● 👤 Person A", OWNER, "👤 Already showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]],
+       ["○ 👥 Both", nil, "👥 Now showing links from both of you.", ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"]],
+       ["○ 👤 Mine", OWNER, "👤 Now showing only your links.", ["○ 👥 Both", "● 👤 Person A", "○ 👤 Person B"]], # an old keyboard
+       ["○ 👥 All", nil, "👥 Now showing links from both of you.", ["● 👥 Both", "○ 👤 Person A", "○ 👤 Person B"]]]
+        .each do |label, whose, answer, row|
+        say(label)
+        assert_equal answer, @api.last_text
+        assert_equal row, bottom_labels[1]
+        say("🕒 Recent")
+        assert_equal [:latest, whose], @store.calls.last
+      end
+      assert_empty @store.saved
+    end
+
+    def test_tailored_names_everywhere
+      tailored_mode
+      say("https://example.com/a", from: FRIEND)
+      assert_equal ["Person B", FRIEND], @store.saved.first.values_at(:saved_by, :saved_by_id)
+
+      say("/who")
+      assert_equal "This bot is just for you two:\n• Person A\n• Person B", @api.last_text
+      say("/recent @Nobody")
+      assert_equal "I don't know @Nobody. Known names: @Person A, @Person B", @api.last_text
+
+      @store.items = [item("Halwa", FRIEND)]
+      say("/recent both")
+      assert_equal [:latest, nil], @store.calls.last
+      assert @api.last_text.start_with?("Latest links (Person A & Person B)\n\n1️⃣ Halwa — Person B\n")
+      press("ask:#{PLAIN_ID}")
+      assert_equal "Only Person B can delete this link. You can delete only your own links.", @api.last_text
+    end
+
+    def test_tailored_mode_tells_strangers_no_names
+      tailored_mode
+      ["/start", "👥 Both", "https://example.com/a"].each do |text|
+        say(text, from: STRANGER)
+        assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
+        assert_nil bottom_labels
+      end
+      assert_empty @store.saved
+      assert_empty @http.requests
+      say("/myid", from: STRANGER)
+      assert_equal "Your Telegram user id: 2", @api.last_text
+    end
+
+    def tailored_for(count)
+      ids = [OWNER, FRIEND, *4..30].first(count) # 2 is the stranger
+      names = ids.zip("A".."Z").to_h { |id, letter| [id, "Person #{letter}"] }
+      @handler = new_handler(users: Users.new(allowed_ids: ids, names: names, tailored: true))
+    end
+
+    def test_tailored_for_three_texts
+      tailored_for(3)
+      say("/start", from: FRIEND)
+      assert @api.last_text.start_with?("Hi Person B! 👋\n\nKalavaraStash for Person A, Person B & Person C\n")
+      assert_includes @api.last_text, "👥 All of us, 👤 Person A, 👤 Person B or 👤 Person C - whose links you see."
+      assert_includes @api.last_text, 'Add "mine", "all" or @Name'
+      assert_includes @api.last_text, "📌 for the link of Person A or Person C."
+      assert_includes @api.last_text, "You, Person A and Person C share the same categories."
+      refute_match(/everyone|both|somebody else|%\{/i, @api.last_text)
+
+      say("/who")
+      assert_equal "This bot is just for you 3:\n• Person A\n• Person B\n• Person C", @api.last_text
+      say("/recent both")
+      assert_equal "Latest links (Person A, Person B & Person C): nothing found.", @api.last_text
+      say("/start", from: STRANGER)
+      assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
+      assert_nil bottom_labels
+    end
+
+    def test_tailored_for_three_keyboard
+      tailored_for(3)
+      say("/start")
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All of us", "❓ Help"],
+                    ["○ 👤 Person A", "○ 👤 Person B", "○ 👤 Person C"]], bottom_labels
+      say("○ 👤 Person C")
+      assert_equal "👤 Now showing only links from Person C.", @api.last_text
+      assert_equal [["○ 👥 All of us", "❓ Help"], ["○ 👤 Person A", "○ 👤 Person B", "● 👤 Person C"]], bottom_labels.drop(1)
+      say("🕒 Recent")
+      assert_equal [:latest, 4], @store.calls.last
+      say("○ 👥 All of us")
+      assert_equal "👥 Now showing links from all of you.", @api.last_text
+      say("○ 👥 Both") # the keyboard from when there were two
+      assert_equal "👥 Already showing links from all of you.", @api.last_text
+    end
+
+    def test_tailored_keyboard_has_three_names_per_row
+      tailored_for(7)
+      say("/start")
+      assert_equal [3, 2, 3, 3, 1], bottom_labels.map(&:size)
     end
 
     def test_button_data_fits_the_limit_of_telegram

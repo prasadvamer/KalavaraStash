@@ -1,5 +1,6 @@
 module KalavaraStash
   # Whose links a command shows: "all", "mine" or "@Name".
+  # In tailored mode "both" means the same as "all".
   module Scope
     # The message is meant for the user.
     class Error < StandardError; end
@@ -10,9 +11,10 @@ module KalavaraStash
     # default: used when there is no scope word.
     def self.parse(text, users:, user_id:, default: nil)
       words = text.split
-      start = words.index { |word| %w[all mine].include?(word.downcase) || word.start_with?("@") }
+      all = users.tailored? ? %w[all both] : %w[all]
+      start = words.index { |word| [*all, "mine"].include?(word.downcase) || word.start_with?("@") }
       return [default, text] unless start
-      return [nil, without(words, start, 1)] if words[start].casecmp?("all")
+      return [nil, without(words, start, 1)] if all.include?(words[start].downcase)
       return [user_id, without(words, start, 1)] if words[start].casecmp?("mine")
 
       # Names can contain spaces, so we try the longest possible name first.

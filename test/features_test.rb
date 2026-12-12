@@ -24,6 +24,12 @@ module KalavaraStash
       end
     end
 
+    def test_tailored_mode_is_off_unless_turned_on
+      assert load("tailored_mode: true").tailored_mode?
+      refute Features.load("/does/not/exist.yml").tailored_mode?
+      ["", "tailored_mode:", "tailored_mode: false", "tailored_mode: maybe"].each { |text| refute load(text).tailored_mode?, text }
+    end
+
     def test_minutes
       assert_equal 3, load("test_revisit_minutes: 3").test_revisit_minutes
       assert_equal 1, Features.load("/does/not/exist.yml").test_revisit_minutes

@@ -7,6 +7,7 @@ require_relative "../notion/notion_store"
 require_relative "../revisits/revisit_actions"
 require_relative "scope"
 require_relative "../categorizer/taxonomy"
+require_relative "../users"
 
 module KalavaraStash
   # Decides what to do with each Telegram message and each pressed button.
@@ -16,8 +17,9 @@ module KalavaraStash
     # What we want to receive from Telegram.
     UPDATES = %w[message callback_query].freeze
 
-    HELP = <<~TEXT.freeze
-      KalavaraStash
+    # The words in %{...} depend on tailored mode, see HELP and #help.
+    HELP_TEMPLATE = <<~TEXT.freeze
+      %{title}
 
       Send me a link (Instagram, YouTube or any website) and I will categorise it and save it to Notion. You can add a short note in the same message.
 
@@ -27,7 +29,7 @@ module KalavaraStash
       🕒 Recent - the latest links
       🗂 Categories - tap through categories to the links
       🔍 Search - I ask for a word
-      👥 All or 👤 Mine - everyone's links, or only yours. ● marks your choice.
+      %{choice} ● marks your choice.
 
       You can also type commands. They open the same pages:
       🗂 /categories - all categories
@@ -42,16 +44,20 @@ module KalavaraStash
       🆔 /myid - your Telegram user id
       ❓ /help - this message
 
-      Add "mine", "all" or @Name to /categories, /recent and /search to choose whose links you see:
+      Add "mine", "%{all}" or @Name to /categories, /recent and /search to choose whose links you see:
       /categories Food mine
-      /search pasta @Vamer
+      /search pasta @%{name}
 
-      Under a list, ⏰ sets a revisit for your own link and 📌 for the link of somebody else. Only you get it.
+      Under a list, ⏰ sets a revisit for your own link and 📌 for the link of %{other}. Only you get it.
 
       The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
 
-      Everyone shares the same categories.
+      %{sharing}
     TEXT
+
+    HELP = format(HELP_TEMPLATE, title: "KalavaraStash", all: "all", name: "Vamer", other: "somebody else",
+                                 choice: "👥 All or 👤 Mine - everyone's links, or only yours.",
+                                 sharing: "Everyone shares the same categories.").freeze
 
     # For the menu button of Telegram. Each description starts with an icon, the same one
     # as in HELP and on the bottom keyboard.
@@ -93,7 +99,7 @@ module KalavaraStash
       @searching = {} # chat id => whose links to search, after we asked for a word
       @asked_date = {} # [chat id, user id] => link that gets a revisit, after "Custom"
       @early_dates = {} # [user id, link] => revisit date, while the link needs a note
-      @only_mine = {} # user id => true, for users who chose "Mine"
+      @chosen = {} # user id => whose links this user wants to see (a user id), nothing for all
     end
 
     # Fills the menu button of Telegram. Call it once at the start.
@@ -133,7 +139,10 @@ module KalavaraStash
       asked_date = @asked_date.delete([chat_id, message.from.id])
       return ask_to_delete_reply(chat_id, message) if command == "/delete"
       return run_command(chat_id, message.from.id, command, args) if command
-      return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::LABELS.include?(text)
+      return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::PAGES.include?(text)
+
+      scopes = BottomKeyboard.scopes(message.from.id, @users)
+      return choose_scope(chat_id, message.from.id, scopes[text]) if scopes.key?(text)
       return if asked_date && answer_date(chat_id, message, text, asked_date)
 
       handle_text(chat_id, message, text, search_options)
@@ -162,9 +171,13 @@ module KalavaraStash
 
     def run_command(chat_id, user_id, command, args)
       case command
-      when "/start", "/help" then reply(chat_id, HELP)
+      when "/start" then reply(chat_id, "#{greeting(user_id)}#{help(user_id)}")
+      when "/help" then reply(chat_id, help(user_id))
       when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
-      when "/who" then reply(chat_id, "Who uses this bot:\n#{@users.allowed_names.map { |name| "• #{name}" }.join("\n")}")
+      when "/who"
+        names = @users.allowed_names
+        heading = @users.tailored? ? "This bot is just for you #{@users.two? ? 'two' : names.size}:" : "Who uses this bot:"
+        reply(chat_id, [heading, *names.map { |name| "• #{name}" }].join("\n"))
       when "/categories", "/recent", "/search" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/refresh"
@@ -175,6 +188,20 @@ module KalavaraStash
       else reply(chat_id, "I don't know that command. Try /help")
       end
     end
+
+    def help(user_id)
+      return HELP unless @users.tailored?
+
+      others = @users.other_names(user_id)
+      names = @users.allowed_names.map { |name| "👤 #{name}" }
+      choice = Users.join([BottomKeyboard.all_label(@users), *names], "or")
+      format(HELP_TEMPLATE, title: "KalavaraStash for #{@users.all_names}", all: @users.two? ? "both" : "all",
+                            name: others.first, other: Users.join(others, "or"),
+                            choice: "#{choice} - whose links you see.",
+                            sharing: "#{Users.join(['You', *others], 'and')} share the same categories.")
+    end
+
+    def greeting(user_id) = ("Hi #{@users.name(user_id)}! 👋\n\n" if @users.tailored?)
 
     # --- Saving links ----------------------------------------------------------
 
@@ -358,24 +385,33 @@ module KalavaraStash
     # A button at the bottom of the chat.
     def press_bottom_button(chat_id, user_id, label)
       case label
-      when BottomKeyboard::HELP then reply(chat_id, HELP)
+      when BottomKeyboard::HELP then reply(chat_id, help(user_id))
       when BottomKeyboard::RECENT then show(chat_id, user_id, "/recent", "")
       when BottomKeyboard::SEARCH then show(chat_id, user_id, "/search", "")
       when BottomKeyboard::CATEGORIES then show(chat_id, user_id, "/categories", "")
-      when *BottomKeyboard::MINE_LABELS then choose_scope(chat_id, user_id, only_mine: true)
-      when *BottomKeyboard::ALL_LABELS then choose_scope(chat_id, user_id, only_mine: false)
       end
     end
 
     # The reply also brings the keyboard with the dot in the right place.
-    def choose_scope(chat_id, user_id, only_mine:)
-      word = @only_mine.key?(user_id) == only_mine ? "Already" : "Now"
-      only_mine ? @only_mine[user_id] = true : @only_mine.delete(user_id)
-      reply(chat_id, only_mine ? "👤 #{word} showing only your links." : "👥 #{word} showing everyone's links.")
+    # whose: a user id, or nil for all
+    def choose_scope(chat_id, user_id, whose)
+      word = chosen_scope(user_id) == whose ? "Already" : "Now"
+      @chosen[user_id] = whose
+      text = if whose.nil? then "👥 #{word} showing #{all_links}."
+             elsif whose == user_id then "👤 #{word} showing only your links."
+             else "👤 #{word} showing only links from #{@users.name(whose)}."
+             end
+      reply(chat_id, text)
+    end
+
+    def all_links
+      return "everyone's links" unless @users.tailored?
+
+      "links from #{@users.two? ? 'both' : 'all'} of you"
     end
 
     # nil = everyone
-    def chosen_scope(user_id) = (user_id if @only_mine[user_id])
+    def chosen_scope(user_id) = @chosen[user_id]
 
     # args: nothing, a category, or a category and a sub-category
     def categories(chat_id, args, options)
@@ -428,7 +464,7 @@ module KalavaraStash
 
     # Only for private chats with allowed users. There the chat id is the user id.
     def bottom_keyboard(chat_id)
-      BottomKeyboard.markup(only_mine: @only_mine.key?(chat_id)) if @users.allowed?(chat_id)
+      BottomKeyboard.markup(users: @users, whose: chosen_scope(chat_id)) if @users.allowed?(chat_id)
     end
   end
 end

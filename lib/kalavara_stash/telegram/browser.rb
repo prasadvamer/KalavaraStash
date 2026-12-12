@@ -1,4 +1,5 @@
 require "digest"
+require_relative "bottom_keyboard"
 require_relative "delete_buttons"
 require_relative "numbers"
 require_relative "../revisits/revisit_buttons"
@@ -132,7 +133,7 @@ module KalavaraStash
     end
 
     def heading(title, user_id, viewer)
-      whose = if user_id.nil? then "everyone"
+      whose = if user_id.nil? then (@users.tailored? ? @users.all_names : "everyone")
               elsif user_id == viewer then "only mine"
               else "only #{@users.name(user_id)}"
               end
@@ -140,12 +141,14 @@ module KalavaraStash
     end
 
     # "👥 All", "Prasad", "Vamer": whose links to show. Not needed for a single user.
+    # Tailored mode has another word for "👥 All".
     def people(target, user_id)
       ids = @users.known_ids
       return [] if ids.size < 2
 
+      all = BottomKeyboard.all_label(@users)
       buttons = [nil, *ids].map do |id|
-        label = id ? @users.name(id) : "👥 All"
+        label = id ? @users.name(id) : all
         id == user_id ? { text: "✓ #{label}", callback_data: "none" } : button(label, target, id)
       end
       buttons.each_slice(4).to_a

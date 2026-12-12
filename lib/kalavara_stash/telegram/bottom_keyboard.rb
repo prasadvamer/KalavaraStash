@@ -14,13 +14,44 @@ module KalavaraStash
     ALL_LABELS = [ALL, "● #{ALL}", "○ #{ALL}", "👥 Show all"].freeze
     MINE_LABELS = [MINE, "● #{MINE}", "○ #{MINE}", "👤 Show mine"].freeze
 
-    LABELS = [RECENT, CATEGORIES, SEARCH, *ALL_LABELS, *MINE_LABELS, HELP].freeze
+    # In tailored mode the choice is one of the names, or all: for two people and for more.
+    BOTH = "👥 Both".freeze
+    ALL_OF_US = "👥 All of us".freeze
+    NAMES_PER_ROW = 3
 
-    def self.markup(only_mine:)
-      rows = [[RECENT, CATEGORIES, SEARCH],
-              ["#{only_mine ? '○' : '●'} #{ALL}", "#{only_mine ? '●' : '○'} #{MINE}", HELP]]
+    PAGES = [RECENT, CATEGORIES, SEARCH, HELP].freeze
+
+    def self.all_label(users)
+      return ALL unless users.tailored?
+
+      users.two? ? BOTH : ALL_OF_US
+    end
+
+    # What each label of the choice means for this user: { label => user id, or nil for all }
+    def self.scopes(user_id, users)
+      scopes = ALL_LABELS.to_h { |label| [label, nil] }.merge(MINE_LABELS.to_h { |label| [label, user_id] })
+      return scopes unless users.tailored?
+
+      # Both words for all: a phone can still show the keyboard from before a person was added.
+      { BOTH => nil, ALL_OF_US => nil, **names(users) }.each { |label, id| [label, "● #{label}", "○ #{label}"].each { |text| scopes[text] = id } }
+      scopes
+    end
+
+    # whose: the current choice of this user, a user id or nil for all
+    def self.markup(users:, whose:)
+      all = "#{whose ? '○' : '●'} #{all_label(users)}"
+      people = names(users).map { |label, id| "#{id == whose ? '●' : '○'} #{label}" } if users.tailored?
+      rows = [[RECENT, CATEGORIES, SEARCH]]
+      rows += if people.nil? then [[all, "#{whose ? '●' : '○'} #{MINE}", HELP]]
+              elsif users.two? then [[all, *people], [HELP]]
+              else [[all, HELP], *people.each_slice(NAMES_PER_ROW)]
+              end
       { keyboard: rows.map { |row| row.map { |label| { text: label } } },
         resize_keyboard: true, is_persistent: true, input_field_placeholder: "Send a link" }
     end
+
+    # { "👤 Person A" => user id }
+    def self.names(users) = users.known_ids.to_h { |id| ["👤 #{users.name(id)}", id] }
+    private_class_method :names
   end
 end

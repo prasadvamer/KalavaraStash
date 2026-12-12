@@ -8,3 +8,8 @@ test_revisit_button: false
 
 # After how many minutes the test revisit comes. A whole number, 1 or more.
 test_revisit_minutes: 1
+
+# For a bot that is tailored for a few people (2 or more): the texts and buttons speak to
+# you by name. The names are not here but in .env: ALLOWED_USER_IDS needs two or more ids
+# and USER_NAMES a different name for each. Otherwise the bot does not start.
+tailored_mode: true

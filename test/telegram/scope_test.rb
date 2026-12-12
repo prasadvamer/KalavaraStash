@@ -43,6 +43,16 @@ module KalavaraStash
       assert_equal "I don't know @Binu. Known names: @Prasad, @Vamer, @Vamer Kumar", error.message
     end
 
+    def test_both_is_a_scope_word_only_in_tailored_mode
+      assert_equal [nil, "Food both"], parse("Food both")
+      assert_equal [1, "Food both"], parse("Food both", default: 1)
+      @users = Users.new(allowed_ids: [1, 2], names: { 1 => "Person A", 2 => "Person B" }, tailored: true)
+      assert_equal [nil, "Food"], parse("Food Both", default: 1)
+      assert_equal [nil, "Food"], parse("Food all", default: 1)
+      assert_equal [1, "Food"], parse("Food mine")
+      assert_equal [2, "Food"], parse("Food @person b")
+    end
+
     def test_two_people_with_the_same_name
       @users = Users.new(allowed_ids: [1, 2], names: { 1 => "Vamer", 2 => "vamer" })
       assert_includes assert_raises(Scope::Error) { parse("@Vamer") }.message, "More than one person"
