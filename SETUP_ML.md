@@ -59,7 +59,8 @@ Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്�
 2. അതിന്റെ token copy ചെയ്യുക. ഇതാണ് `NOTION_TOKEN`.
 3. Notion-ൽ പുതിയ ഒരു full-page database ഉണ്ടാക്കുക. ആദ്യത്തെ column-ന്റെ പേര് `Name` എന്നു തന്നെ ആയിരിക്കണം. ബാക്കി columns bot തനിയെ ചേർക്കും.
 4. Database-ന്റെ മുകളിൽ വലതുവശത്തുള്ള `...` menu തുറന്ന് Connections-ൽ നിങ്ങളുടെ integration ചേർക്കുക. **ഇത് മറന്നാൽ bot-ന് database കാണാൻ കഴിയില്ല.**
-5. Database-ന്റെ link copy ചെയ്യുക. ഇതാണ് `NOTION_DATABASE_ID`. മുഴുവൻ link-ഉം അങ്ങനെ തന്നെ കൊടുക്കാം.
+5. Database-ന്റെ link copy ചെയ്യുക. ഇതാണ് `NOTION_LINKS_DB_ID`. മുഴുവൻ link-ഉം അങ്ങനെ തന്നെ കൊടുക്കാം.
+6. **Revisits വേണമെങ്കിൽ:** `Revisits` എന്ന പേരിൽ മറ്റൊരു പുതിയ, ഒഴിഞ്ഞ full-page database കൂടി ഉണ്ടാക്കുക. ആദ്യത്തെ column-ന്റെ പേര് `Name` തന്നെ. ഇതിലും Connections-ൽ integration ചേർത്ത് link copy ചെയ്യുക. ഇതാണ് `NOTION_REVISITS_DB_ID`. ബാക്കി columns bot തനിയെ ചേർക്കും.
 
 ## 4. `.env` file പൂരിപ്പിക്കുക
 
@@ -153,7 +154,7 @@ Commands ഓർത്തുവയ്ക്കേണ്ട ആവശ്യമി�
 Links-ന്റെ list-ന് താഴെയും buttons ഉണ്ട്:
 
 - **👥 All**, പേരുകൾ: ഒരാളുടെ links മാത്രം കാണാൻ. ഒന്നിൽ കൂടുതൽ പേർ bot ഉപയോഗിക്കുമ്പോൾ മാത്രമേ ഇത് കാണൂ.
-- **🗑 1**, **🗑 2**: സ്വന്തം links delete ചെയ്യാൻ
+- **🗑 1️⃣**, **🗑 2️⃣**: സ്വന്തം links delete ചെയ്യാൻ
 - **◀ Back**, **Next ▶**: ഒരു page-ൽ 10 links
 
 Telegram-ന്റെ **☰ Menu** button അമർത്തിയാൽ എല്ലാ commands-ഉം കാണാം.
@@ -177,11 +178,21 @@ Commands അയച്ചാലും buttons അമർത്തുമ്പോ�
 - എല്ലാവരുടെയും links കാണാൻ `all` ചേർക്കുക: `/recent all`
 - ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/categories Food @Vamer`, `/search pasta @Vamer`
 
+### Revisits
+
+Link save ചെയ്തതിന് താഴെയുള്ള **3 days**, **Friday**, **1 week**, **1 month** അല്ലെങ്കിൽ **Custom** അമർത്തുക. Link-ന്റെ കൂടെ `revisit 3d` എന്ന് എഴുതിയാലും മതി. List-ൽ സ്വന്തം link-ന് **⏰**, മറ്റൊരാളുടെ link-ന് **📌** അമർത്തുക.
+
+ആ ദിവസം രാവിലെ 10:00-ന് (Japan time) revisit വരും. **✅ Done** അമർത്തിയില്ലെങ്കിൽ 18:00-ന് ഒരിക്കൽ കൂടി വരും. `/revisits` അയച്ചാൽ സ്വന്തം list കാണാം.
+
+Render-ന്റെ free plan-ൽ bot sleep ആയിരിക്കുമ്പോൾ revisit വൈകും.
+
+**Test ചെയ്യാൻ:** `config/features.yml`-ൽ `test_revisit_button: true` ആക്കി `docker compose restart` ചെയ്യുക. അപ്പോൾ **🧪 Test revisit** എന്ന button കാണാം. എത്ര മിനിറ്റ് കഴിഞ്ഞ് revisit വരണം എന്ന് `test_revisit_minutes`-ൽ മാറ്റാം (സാധാരണ 1). കഴിഞ്ഞാൽ `false` ആക്കി വീണ്ടും restart ചെയ്യുക.
+
 ### Link delete ചെയ്യാൻ
 
 രണ്ട് വഴികളുണ്ട്. രണ്ടിലും delete ചെയ്യുന്നതിന് മുമ്പ് bot `Yes` അല്ലെങ്കിൽ `No` ചോദിക്കും.
 
-- `Saved` message-ന്റെ താഴെയുള്ള **🗑 Delete** button അമർത്തുക. Links-ന്റെ ഓരോ list-ന്റെയും താഴെ **🗑 1**, **🗑 2** എന്നിങ്ങനെ buttons കാണാം. List-ലെ അതേ numbers ആണ് ഇവ.
+- `Saved` message-ന്റെ താഴെയുള്ള **🗑 Delete** button അമർത്തുക. Links-ന്റെ ഓരോ list-ന്റെയും താഴെ **🗑 1️⃣**, **🗑 2️⃣** എന്നിങ്ങനെ buttons കാണാം. List-ലെ അതേ numbers ആണ് ഇവ.
 - `Saved` message-ന് reply ആയി `/delete` അയയ്ക്കുക. ഈ feature വരുന്നതിന് മുമ്പ് save ചെയ്ത links-ന് list-ന്റെ താഴെയുള്ള buttons ഉപയോഗിക്കുക.
 
 ഓരോരുത്തർക്കും സ്വന്തം links മാത്രമേ delete ചെയ്യാൻ കഴിയൂ. Bot-ന്റെ owner-നും അങ്ങനെ തന്നെ.

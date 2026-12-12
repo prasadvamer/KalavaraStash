@@ -4,12 +4,15 @@ require_relative "categorizer"
 require_relative "delete_buttons"
 require_relative "link_extractor"
 require_relative "notion_store"
+require_relative "revisit_actions"
 require_relative "scope"
 require_relative "taxonomy"
 
 module KalavaraStash
   # Decides what to do with each Telegram message and each pressed button.
   class MessageHandler
+    include RevisitActions
+
     # What we want to receive from Telegram.
     UPDATES = %w[message callback_query].freeze
 
@@ -17,6 +20,8 @@ module KalavaraStash
       KalavaraStash
 
       Send me a link (Instagram, YouTube or any website) and I will categorise it and save it to Notion. You can add a short note in the same message.
+
+      You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link. I send you the link at 10:00 (Japan time), and again at 18:00 if you did not press Done.
 
       Use the buttons at the bottom:
       🕒 Recent - the latest links
@@ -29,6 +34,7 @@ module KalavaraStash
       /categories Food - open one category
       /recent - the latest links
       /search <word> - search titles, summaries and notes
+      /revisits - the links you want to revisit
       /delete - reply with this to a "Saved" message to delete that link
       /who - who uses this bot
       /refresh - reload categories after you edit Notion
@@ -39,6 +45,8 @@ module KalavaraStash
       Add "mine", "all" or @Name to /categories, /recent and /search to choose whose links you see:
       /categories Food mine
       /search pasta @Vamer
+
+      Under a list, ⏰ sets a revisit for your own link and 📌 for the link of somebody else. Only you get it.
 
       The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
 
@@ -51,6 +59,7 @@ module KalavaraStash
       "recent" => "Latest links",
       "categories" => "Tap through your categories",
       "search" => "Search your saved links",
+      "revisits" => "Links you want to revisit",
       "delete" => "Reply to a Saved message to delete it",
       "who" => "Who uses this bot",
       "ai" => "Which AI sorts your links",
@@ -64,7 +73,10 @@ module KalavaraStash
     ALREADY_DELETED = "This link is already deleted.".freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
 
-    def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:)
+    # revisits: a RevisitStore, or nil when revisits are not set up.
+    # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
+    def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
+                   revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now })
       @api = api
       @store = store
       @taxonomy = taxonomy
@@ -72,9 +84,14 @@ module KalavaraStash
       @categorizer = categorizer
       @users = users
       @logger = logger
-      @browser = Browser.new(store: store, taxonomy: taxonomy, users: users)
+      @revisits = revisits
+      @test_revisit_minutes = test_revisit_minutes
+      @clock = clock
+      @browser = Browser.new(store: store, taxonomy: taxonomy, users: users, revisits: !revisits.nil?)
       @pending = {} # chat id => link that still needs a note from the user
       @searching = {} # chat id => whose links to search, after we asked for a word
+      @asked_date = {} # [chat id, user id] => link that gets a revisit, after "Custom"
+      @early_dates = {} # [user id, link] => revisit date, while the link needs a note
       @only_mine = {} # user id => true, for users who chose "Mine"
     end
 
@@ -112,9 +129,11 @@ module KalavaraStash
       @users.seen(message.from.id, message.from.first_name)
       # Only the very next message can be the word to search for.
       search_options = @searching.delete(chat_id)
+      asked_date = @asked_date.delete([chat_id, message.from.id])
       return ask_to_delete_reply(chat_id, message) if command == "/delete"
       return run_command(chat_id, message.from.id, command, args) if command
       return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::LABELS.include?(text)
+      return if asked_date && answer_date(chat_id, message, text, asked_date)
 
       handle_text(chat_id, message, text, search_options)
     end
@@ -146,6 +165,7 @@ module KalavaraStash
       when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
       when "/who" then reply(chat_id, "Who uses this bot:\n#{@users.allowed_names.map { |name| "• #{name}" }.join("\n")}")
       when "/categories", "/recent", "/search" then show(chat_id, user_id, command, args)
+      when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/refresh"
         items = @store.all
         @taxonomy.reload(Taxonomy.pairs(items))
@@ -160,8 +180,9 @@ module KalavaraStash
     # search_options: set when we have just asked for a word to search.
     def handle_text(chat_id, message, text, search_options)
       found = LinkExtractor.extract(text, message.entities || message.caption_entities)
+      note, due = split_note(found.note)
       if found.urls.any?
-        found.urls.each { |url| save_link(chat_id, message.from.id, url, found.note) }
+        found.urls.each { |url| save_link(chat_id, message.from.id, url, note, due) }
         return
       end
 
@@ -173,7 +194,7 @@ module KalavaraStash
       return reply(chat_id, "Send me a link to save. /help shows what I can do.") if url.nil? || found.note.empty?
 
       @pending.delete(chat_id) if @pending[chat_id] == url
-      save_link(chat_id, message.from.id, url, found.note)
+      save_link(chat_id, message.from.id, url, note, due)
     end
 
     # Our question contains the link. When the user replies to it, we read the link
@@ -185,10 +206,15 @@ module KalavaraStash
       LinkExtractor.extract(question.text, question.entities).urls.first
     end
 
-    def save_link(chat_id, user_id, url, note)
+    # due: the day of the revisit, when the message contains one.
+    def save_link(chat_id, user_id, url, note, due)
+      due ||= @early_dates.delete([user_id, url])
       @api.send_chat_action(chat_id: chat_id, action: "typing")
       info = @metadata.fetch(url)
-      return ask_for_note(chat_id, url) if info.empty? && note.empty?
+      if info.empty? && note.empty?
+        @early_dates[[user_id, url]] = due if due
+        return ask_for_note(chat_id, url)
+      end
 
       result = classify(info, note)
       category, subcategory = existing_names(result[:category], result[:subcategory])
@@ -197,11 +223,14 @@ module KalavaraStash
                             thumbnail: info.thumbnail, note: note,
                             saved_by: @users.name(user_id), saved_by_id: user_id)
       @taxonomy.add(category, subcategory)
+      revisit = set_revisit_for_new_link(user_id, page_id, result[:title], due)
 
       lines = ["Saved: #{category} > #{subcategory}", result[:summary]]
       lines << "(Not sure about this one. You can change it in Notion.)" if result[:confidence] == "low"
+      lines << "⏰ Revisit: #{RevisitSchedule.describe(revisit, now)}" if revisit
+      lines << "(I could not set the revisit. Please choose a day below.)" if due && !revisit
       reply(chat_id, lines.join("\n"), entities: DeleteButtons.saved_link(page_id),
-                                       reply_markup: DeleteButtons.for_saved(page_id))
+                                       reply_markup: saved_buttons(page_id, revisit))
     end
 
     def ask_for_note(chat_id, url)
@@ -233,7 +262,7 @@ module KalavaraStash
       [category, @taxonomy.find_subcategory(category, subcategory) || subcategory]
     end
 
-    # --- Deleting links --------------------------------------------------------
+    # --- Pressed buttons and deleting links --------------------------------------------------------
 
     def handle_button(query)
       stop_button_animation(query)
@@ -242,6 +271,9 @@ module KalavaraStash
       chat_id = query.message.chat.id
       message_id = query.message.message_id
       return if query.data == "none" # the person who is already selected
+
+      revisit_button = RevisitButtons.parse(query.data)
+      return press_revisit_button(query, *revisit_button) if revisit_button
 
       action, page_id = DeleteButtons.parse(query.data)
       case action
@@ -281,6 +313,7 @@ module KalavaraStash
       return edit(chat_id, message_id, ALREADY_DELETED) unless item
       return reply(chat_id, not_yours(item)) unless item.saved_by_id == user_id
 
+      remove_revisit(user_id, page_id) if @revisits # first: Notion hides the relation to a deleted link
       @store.trash(page_id)
       @taxonomy.remove(item.category, item.subcategory)
       edit(chat_id, message_id, "Deleted \"#{short_title(item)}\".\nYou can restore it from the Trash in Notion for 30 days.")

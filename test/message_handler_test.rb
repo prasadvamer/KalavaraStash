@@ -175,8 +175,8 @@ module KalavaraStash
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
       @handler.handle(incoming("/categories recipes desserts"))
       assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
-      assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1. Payasam — Prasad\n")
-      assert_includes @api.last_text, "2. Halwa — Test\n"
+      assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1️⃣ Payasam — Prasad\n")
+      assert_includes @api.last_text, "2️⃣ Halwa — Test\n"
     end
 
     def test_scopes_reach_the_store
@@ -295,7 +295,7 @@ module KalavaraStash
     def test_lists_have_buttons_only_for_own_links
       @store.items = [item("A", FRIEND), item("B", OWNER), item("C", OWNER)]
       @handler.handle(incoming("/recent"))
-      assert_equal ["🗑 2", "🗑 3"], inline_labels.grep(/🗑/)
+      assert_equal ["🗑 2️⃣", "🗑 3️⃣"], inline_labels.grep(/🗑/)
 
       @store.items = [item("A", FRIEND)]
       @handler.handle(incoming("/recent"))
@@ -412,7 +412,7 @@ module KalavaraStash
       data = button_data(@api.edited.last)
       press(data[1])
       assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
-      assert_includes @api.edited.last[:text], "1. Payasam — Prasad"
+      assert_includes @api.edited.last[:text], "1️⃣ Payasam — Prasad"
       assert_equal 1, @api.sent.size
     end
 
@@ -486,7 +486,7 @@ module KalavaraStash
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help myid recent refresh search start who], names.sort
+      assert_equal %w[ai categories delete help myid recent refresh revisits search start who], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")

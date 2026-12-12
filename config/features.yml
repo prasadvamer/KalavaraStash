@@ -1,0 +1,10 @@
+# Turns features of the bot on (true) or off (false). Restart the bot after a change.
+# A feature that is missing here is off.
+
+# Shows the button "🧪 Test revisit" next to the revisit buttons, to try a real revisit
+# without waiting for its day. The bot then looks for revisits every minute instead of
+# every 5 minutes.
+test_revisit_button: false
+
+# After how many minutes the test revisit comes. A whole number, 1 or more.
+test_revisit_minutes: 1

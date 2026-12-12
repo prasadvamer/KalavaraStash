@@ -21,6 +21,7 @@ Nothing is installed on your computer except Docker: Ruby and all gems live insi
    - Create a new, empty full-page database. Keep the title column named `Name`. The bot adds the other columns itself.
    - In the database open the `...` menu -> Connections and add your integration.
    - Copy the link of the database.
+   - For [revisits](#revisits), create a second, empty full-page database, for example `Revisits`. Keep its title column named `Name`, add your integration in the same way and copy its link. This one is optional.
 4. **Settings file:**
 
    ```bash
@@ -86,7 +87,8 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 Under a list of links there are more buttons:
 
 - **👥 All** and the names: show the links of one person. They appear when more than one person uses the bot.
-- **🗑 1**, **🗑 2** ...: delete your own links, see [Deleting links](#deleting-links).
+- **🗑 1️⃣**, **🗑 2️⃣** ...: delete your own links, see [Deleting links](#deleting-links).
+- **⏰ 1️⃣** and **📌 2️⃣** ...: set a revisit, see [Revisits](#revisits).
 - **◀ Back** and **Next ▶**: 10 links per page.
 
 The **☰ Menu** button of Telegram shows all commands with a short description.
@@ -100,6 +102,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/categories [Category] [Sub-category]` | The category buttons with counts, like **🗂 Categories**. `/categories Food` shows the sub-categories of Food, `/categories Food Snacks` shows the links |
 | `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
+| `/revisits` | The links you want to revisit, with buttons for done (✅) and move (⏰) |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
@@ -121,7 +124,7 @@ Capital letters do not matter. These words are never part of the search, so `/se
 
 There are two ways. Both ask "Yes" or "No" first.
 
-- Press **🗑 Delete** under a "Saved" message, or **🗑 1**, **🗑 2** ... under every list of links. The numbers are the numbers in the list.
+- Press **🗑 Delete** under a "Saved" message, or **🗑 1️⃣**, **🗑 2️⃣** ... under every list of links. The numbers are the numbers in the list.
 - Reply to a "Saved" message with `/delete`. This works for links that were saved since the bot has this function. For older ones use the buttons under a list.
 
 Everyone can delete only their own links, also the owner of the bot. Lists show buttons only for your own links.
@@ -129,6 +132,46 @@ Everyone can delete only their own links, also the owner of the bot. Lists show 
 A deleted link moves to the Trash in Notion, where you can restore it for 30 days. Send `/refresh` to the bot after you restore one, so that its category is counted again.
 
 When the last link of a category or sub-category is deleted, the bot and the AI forget that name. It stays as an unused option in the Notion column until you remove it there.
+
+## Revisits
+
+The bot can send you a link again on a day you choose. Revisits need their own Notion database. Put its link in `NOTION_REVISITS_DB_ID` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again. The bot adds these columns itself:
+
+| Column | Type | Content |
+|---|---|---|
+| `Name` | Title | Title of the link |
+| `Link` | Relation to the database with the links | The saved link |
+| `User chat_id` | Number | Telegram user id of the person who gets the revisit |
+| `Due date` | Date | The day, without a time |
+| `Status` | Select | `Pending`, `Morning sent`, `Done` or `Missed` |
+
+**Set a revisit** in one of these ways:
+
+- Press **3 days**, **Friday**, **1 week** or **1 month** under the "Saved" message. With **Custom**, you send a date such as `5 days`, `next Monday`, `24 Dec` or `2026-12-24`. **No revisit** sets none. Later, the **⏰** button there opens the same choices again.
+- Write it next to the link: `https://... revisit 3d` or `https://... revisit in a week`. The word `remind` works too. Without one of these words, the date must be the only text: `https://... in a week`.
+- Under a list of links, press **⏰ 1️⃣** for your own link, or **📌 2️⃣** for the link of somebody else. The link is not copied.
+
+On a Friday, **Friday** means the Friday of the next week.
+
+**On that day** the bot writes to you at 10:00 and, if you did not press **✅ Done**, again at 18:00. After that it stays quiet. Both times are in Japan (JST), wherever the bot runs.
+
+- **😴 Snooze:** tomorrow, in 3 days or in 1 week, again at 10:00 and 18:00.
+- **🗑 Delete:** deletes your own link, after a question. If the link belongs to somebody else, only your revisit is deleted.
+
+Only you get your revisits, always in your private chat with the bot. Everyone has one revisit per link: a new date replaces the old one.
+
+If the bot was off at 10:00, it sends the revisit as soon as it runs again between 10:00 and midnight.
+
+## Turning features on and off
+
+The file `config/features.yml` contains the settings of some features. It is part of the code and goes into git. Run `docker compose restart` after a change.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `test_revisit_button` | `false` | `true` shows **🧪 Test revisit** next to the revisit buttons. This revisit also comes at night, and then works like a normal one. The bot looks for revisits every minute instead of every 5 minutes |
+| `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
+
+On Render, commit and push the change instead.
 
 ## Tests
 
@@ -147,13 +190,16 @@ docker compose run --rm kalavarastash ruby test/all_test.rb
 
 The bot sees that it runs on Render and switches to webhook mode. A free service sleeps after 15 minutes without messages. The next message wakes it, which takes about a minute.
 
-Use one place at a time: starting the bot locally with the same token removes the webhook, and the Render copy then gets no messages. Restart the Render service to switch back, or create a second bot for testing.
+**Revisits on a free service:** a sleeping bot sends nothing. The revisits come late, when somebody wakes the bot with a message. For revisits on time, use a paid plan or let an uptime service open the address of the bot every 10 minutes.
+
+Use one place at a time, otherwise revisits can arrive twice. Starting the bot locally with the same token removes the webhook, and the Render copy then gets no messages. Restart the Render service to switch back, or create a second bot for testing.
 
 ## How it works
 
 | File | Job |
 |---|---|
 | `bot.rb` | Reads the settings and starts polling or webhook mode |
+| `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
 | `lib/kalavara_stash/message_handler.rb` | Decides what to do with each message and command |
 | `lib/kalavara_stash/link_extractor.rb` | Splits a message into links and note |
 | `lib/kalavara_stash/metadata.rb`, `lib/kalavara_stash/http_client.rb` | Read title, description and text of a link |
@@ -163,9 +209,17 @@ Use one place at a time: starting the bot locally with the same token removes th
 | `lib/kalavara_stash/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
 | `lib/kalavara_stash/bottom_keyboard.rb` | The buttons at the bottom of the chat |
 | `lib/kalavara_stash/browser.rb` | Builds the pages with categories and links, and their buttons |
+| `lib/kalavara_stash/numbers.rb` | The coloured numbers in lists and on buttons |
 | `lib/kalavara_stash/delete_buttons.rb` | Builds and reads the delete buttons |
+| `lib/kalavara_stash/revisit_actions.rb` | Sets, moves and answers revisits (part of the message handler) |
+| `lib/kalavara_stash/revisit_buttons.rb` | Builds and reads the revisit buttons |
+| `lib/kalavara_stash/revisit_dates.rb` | Understands "3d", "next Monday" or "24 Dec" |
+| `lib/kalavara_stash/revisit_schedule.rb` | Knows when a revisit must be sent |
+| `lib/kalavara_stash/revisit_scheduler.rb` | Sends the revisits, looks every 5 minutes |
+| `lib/kalavara_stash/revisit_store.rb` | Saves to and reads from the Notion database for revisits |
 | `lib/kalavara_stash/taxonomy.rb` | Keeps the category tree in memory |
-| `lib/kalavara_stash/notion_store.rb` | Saves to and reads from Notion |
+| `lib/kalavara_stash/notion_database.rb` | What both Notion databases share: columns and HTTP calls |
+| `lib/kalavara_stash/notion_store.rb` | Saves links to Notion and reads them |
 | `lib/kalavara_stash/webhook_server.rb` | Small web server for Render |
 
 ## Good to know

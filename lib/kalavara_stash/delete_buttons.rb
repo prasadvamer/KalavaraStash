@@ -1,3 +1,5 @@
+require_relative "numbers"
+
 module KalavaraStash
   # The buttons and links that let a user delete a saved link.
   #
@@ -14,9 +16,9 @@ module KalavaraStash
       { inline_keyboard: [[button("🗑 Delete", "ask", page_id)]] }
     end
 
-    # Rows of "🗑 1", "🗑 3". page_ids: { number in the list => page id }
+    # Rows of "🗑 1️⃣", "🗑 3️⃣". page_ids: { number in the list => page id }
     def rows_for_list(page_ids)
-      page_ids.map { |number, page_id| button("🗑 #{number}", "ask", page_id) }.each_slice(5).to_a
+      page_ids.map { |number, page_id| button("🗑 #{Numbers.emoji(number)}", "ask", page_id) }.each_slice(5).to_a
     end
 
     def confirm(page_id)

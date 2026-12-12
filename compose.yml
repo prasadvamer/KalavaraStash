@@ -16,6 +16,8 @@ services:
       watch:
         - path: ./lib
           action: restart
+        - path: ./config
+          action: restart
         - path: ./bot.rb
           action: restart
         - path: ./Gemfile

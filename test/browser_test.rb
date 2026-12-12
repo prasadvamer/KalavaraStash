@@ -58,10 +58,10 @@ module KalavaraStash
       assert_equal [["All in Recipes (2)"], ["Curries (1)", "Desserts (1)"], ["⬅ Categories"]], labels(view)
 
       links = tap(view, "Desserts (1)")
-      assert_equal "Recipes > Desserts (everyone)\n\n1. Payasam — Prasad\nRecipes > Desserts\nhttps://example.com", links.text
-      assert_equal [["✓ 👥 All", "Prasad", "Vamer"], ["🗑 1"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
+      assert_equal "Recipes > Desserts (everyone)\n\n1️⃣ Payasam — Prasad\nRecipes > Desserts\nhttps://example.com", links.text
+      assert_equal [["✓ 👥 All", "Prasad", "Vamer"], ["🗑 1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
 
-      assert_includes tap(view, "All in Recipes (2)").text, "2. Sambar — Vamer"
+      assert_includes tap(view, "All in Recipes (2)").text, "2️⃣ Sambar — Vamer"
       assert_equal view, tap(links, "⬅ Recipes")
       assert_includes tap(links, "⬅ Categories").text, "Categories (everyone)"
     end
@@ -77,7 +77,7 @@ module KalavaraStash
       assert_equal "Recipes (only Vamer)", friend.text.lines.first.chomp
       refute_includes friend.text, "Payasam"
       assert_equal ["👥 All", "Prasad", "✓ Vamer"], labels(friend).first
-      refute_includes labels(friend).flatten, "🗑 1" # not my link
+      refute_includes labels(friend).flatten, "🗑 1️⃣" # not my link
       assert_equal "Recipes (only mine)", tap(friend, "Prasad").text.lines.first.chomp
       assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of Vamer
     end
@@ -95,9 +95,9 @@ module KalavaraStash
 
       second = tap(first, "Next ▶")
       assert_equal "Latest links (everyone), page 2", second.text.lines.first.chomp
-      assert_includes second.text, "11. Link 11 — Prasad"
+      assert_includes second.text, "1️⃣1️⃣ Link 11 — Prasad"
       assert_includes labels(second), ["◀ Back", "Next ▶"]
-      assert_includes labels(second).flatten, "🗑 20"
+      assert_includes labels(second).flatten, "🗑 2️⃣0️⃣"
 
       third = tap(second, "Next ▶")
       assert_includes labels(third), ["◀ Back"]

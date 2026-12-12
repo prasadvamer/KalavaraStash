@@ -9,14 +9,17 @@ $stdout.sync = true # show log lines immediately
 require "logger"
 require "telegram/bot"
 require_relative "lib/kalavara_stash/categorizer"
+require_relative "lib/kalavara_stash/features"
 require_relative "lib/kalavara_stash/message_handler"
 require_relative "lib/kalavara_stash/metadata"
 require_relative "lib/kalavara_stash/notion_store"
+require_relative "lib/kalavara_stash/revisit_scheduler"
+require_relative "lib/kalavara_stash/revisit_store"
 require_relative "lib/kalavara_stash/taxonomy"
 require_relative "lib/kalavara_stash/users"
 require_relative "lib/kalavara_stash/webhook_server"
 
-REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_DATABASE_ID].freeze
+REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_LINKS_DB_ID].freeze
 
 # Read an environment variable; treat an empty one as missing.
 def env(name)
@@ -33,6 +36,12 @@ rescue KalavaraStash::Categorizer::ConfigError => e
   abort "#{e.message} Change it in .env."
 end
 
+begin
+  features = KalavaraStash::Features.load
+rescue KalavaraStash::Features::Error => e
+  abort e.message
+end
+
 logger = Logger.new($stdout, progname: "KalavaraStash")
 token = env("TELEGRAM_BOT_TOKEN")
 
@@ -45,7 +54,7 @@ users = KalavaraStash::Users.from_settings(ENV)
 logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owner_id
 
 begin
-  store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_DATABASE_ID"),
+  store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_LINKS_DB_ID"),
                                          owner_id: users.owner_id)
   store.connect
   items = store.all
@@ -55,6 +64,19 @@ rescue KalavaraStash::NotionStore::Error => e
   abort "Could not open the Notion database. #{e.message}"
 end
 logger.info("Connected to Notion: #{taxonomy.size} categories")
+
+# Revisits are optional: without their database the bot only saves links.
+if env("NOTION_REVISITS_DB_ID")
+  begin
+    revisits = KalavaraStash::RevisitStore.new(token: env("NOTION_TOKEN"), links_id: store.data_source_id,
+                                                 database_id: env("NOTION_REVISITS_DB_ID"))
+    revisits.connect
+  rescue KalavaraStash::RevisitStore::Error => e
+    abort "Could not open the Notion database for revisits. #{e.message}"
+  end
+end
+logger.info("Revisits: #{revisits ? 'on' : 'off (NOTION_REVISITS_DB_ID is empty)'}")
+logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
 logger.info("AI: #{categorizer.name} (#{categorizer.model})")
 
 handler = KalavaraStash::MessageHandler.new(
@@ -64,10 +86,17 @@ handler = KalavaraStash::MessageHandler.new(
   metadata: KalavaraStash::Metadata.new(youtube_api_key: env("YOUTUBE_API_KEY")),
   categorizer: categorizer,
   users: users,
-  logger: logger
+  logger: logger,
+  revisits: revisits,
+  test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 
 handler.publish_commands
+
+if revisits
+  KalavaraStash::RevisitScheduler.new(api: bot.api, store: store, revisits: revisits, users: users, logger: logger,
+                                       test_revisits: features.test_revisit_button?).start
+end
 
 # Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
 webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")

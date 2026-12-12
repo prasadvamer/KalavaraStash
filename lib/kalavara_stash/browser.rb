@@ -1,5 +1,7 @@
 require "digest"
 require_relative "delete_buttons"
+require_relative "numbers"
+require_relative "revisit_buttons"
 require_relative "taxonomy"
 
 module KalavaraStash
@@ -21,10 +23,12 @@ module KalavaraStash
     BUTTON = /\A(cats|subs|list|new|find)((?::(?:\h{8}|-))*):(\d{1,20}):(\d{1,4})\z/
     SEARCH_HEADING = /\AResults for "(.*)" \(/
 
-    def initialize(store:, taxonomy:, users:)
+    # revisits: true shows the buttons for setting a revisit.
+    def initialize(store:, taxonomy:, users:, revisits: false)
       @store = store
       @taxonomy = taxonomy
       @users = users
+      @revisits = revisits
     end
 
     # The page behind a button, or nil when the button is too old.
@@ -110,11 +114,12 @@ module KalavaraStash
       # Delete buttons only for the links of the viewer.
       own = items.select { |item, _number| item.saved_by_id == viewer }
       rows = people(target, user_id) + DeleteButtons.rows_for_list(own.to_h { |item, number| [number, item.id] })
+      rows += RevisitButtons.rows_for_list(items, viewer) if @revisits
       View.new(text, rows + pager(target, user_id, page, more: found.size > PAGE_SIZE))
     end
 
     def describe(item, number)
-      "#{number}. #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
+      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
     end
 
     # A page of buttons to choose from.
