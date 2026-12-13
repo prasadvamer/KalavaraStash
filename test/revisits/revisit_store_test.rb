@@ -89,6 +89,28 @@ module KalavaraStash
       assert_equal [{ property: "Due date", direction: "ascending" }], last[:body][:sorts]
     end
 
+    def test_mark_done_without_a_revisit
+      @store.mark_done(link_id: "link-1", title: "Appam", chat_id: 111)
+      assert_equal [:post, "/pages"], last.values_at(:method, :path)
+      assert_equal({ "Name" => { title: [{ text: { content: "Appam" } }] }, "Link" => { relation: [{ id: "link-1" }] },
+                     "User chat_id" => { number: 111 }, "Status" => { select: { name: "Done" } } }, last[:body][:properties])
+    end
+
+    def test_mark_done_with_a_revisit
+      @store.answers = [{ "results" => [row], "has_more" => false }]
+      @store.mark_done(link_id: "link-1", title: "Appam", chat_id: 111)
+      assert_equal 2, @store.requests.size
+      assert_equal [:patch, "/pages/r1"], last.values_at(:method, :path)
+      assert_equal({ "Status" => { select: { name: "Done" } } }, last[:body][:properties]) # the date stays
+    end
+
+    def test_done_links_of_one_person
+      @store.answers = [{ "results" => [row, row.merge("properties" => row["properties"].merge("Link" => { "relation" => [] }))],
+                          "has_more" => false }]
+      assert_equal ["link-1"], @store.done_links(111) # a deleted link has no id
+      assert_equal({ and: [MINE, { or: [{ property: "Status", select: { equals: "Done" } }] }] }, last[:body][:filter])
+    end
+
     def test_a_row_somebody_emptied_by_hand
       connect(RevisitStore::COLUMNS.transform_values { |type| { "type" => type } })
       empty = row.merge("properties" => { "Link" => { "relation" => [] }, "Due date" => { "date" => nil },

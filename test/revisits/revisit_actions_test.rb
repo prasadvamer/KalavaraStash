@@ -47,6 +47,7 @@ module KalavaraStash
       def find(id) = @items.find { |item| item.id.delete("-") == id.delete("-") }
       def trash(id) = @items.delete(find(id))
       def latest(**) = @items
+      def all(user_id: nil) = @items.select { |item| user_id.nil? || item.saved_by_id == user_id }
     end
 
     class FakeCategorizer
@@ -348,6 +349,65 @@ module KalavaraStash
       assert_includes buttons(@api.edited.last), "◀ Back"
     end
 
+    # --- /unwatched and /watched ---
+
+    def test_done_moves_a_link_to_watched
+      due = save_link["1 week"]
+      press(due)
+      say("/unwatched")
+      assert_includes last_text, "👀 Unwatched: Categories"
+      assert_equal ["✓ 👀 Unwatched (1)", "✅ Watched (0)", "All (1)", "Recipes (1)"], buttons(@api.sent.last).keys
+
+      press("r:done:-:#{@revisits.rows.first.id}")
+      say("/unwatched")
+      assert_includes last_text, "nothing found"
+      say("/watched Recipes Breakfast")
+      assert_includes last_text, "✅ Watched: Recipes > Breakfast"
+      assert_includes last_text, "1️⃣ Appam"
+      say("/unwatched", from: FRIEND) # not done for my friend
+      assert_includes buttons(@api.sent.last), "✓ 👀 Unwatched (1)"
+      say("/watched @Nobody")
+      assert_includes last_text, "I don't know @Nobody"
+    end
+
+    def unwatched_list(from: ME)
+      say("/unwatched Recipes Breakfast", from: from)
+      buttons(@api.sent.last)
+    end
+
+    def test_tick_marks_a_link_without_a_revisit
+      save_link
+      press(unwatched_list["✅ 1️⃣"])
+      assert_equal [[LINK, ME, nil, "Done", "Appam"]], @revisits.rows.map { |row| row.to_h.values_at(:link_id, :chat_id, :due, :status, :title) }
+      assert_equal 7, @api.edited.last[:message_id]
+      assert_includes @api.edited.last[:text], "Recipes > Breakfast (everyone): nothing found."
+      assert_includes buttons(@api.edited.last), "✅ Watched (1)"
+      assert_includes unwatched_list(from: FRIEND), "✅ 1️⃣" # only for me
+
+      # A new revisit brings it back.
+      press("r:pick:3d:#{PLAIN_LINK}")
+      assert_equal [[ME, "2026-12-17", "Pending"]], dues
+      assert_includes unwatched_list, "✅ 1️⃣"
+    end
+
+    def test_tick_finishes_a_revisit_that_is_still_to_come
+      press(save_link["1 week"])
+      press(unwatched_list["✅ 1️⃣"])
+      assert_equal [[ME, "2026-12-21", "Done"]], dues
+    end
+
+    def test_tick_for_a_deleted_link_or_without_revisits
+      save_link
+      tick = unwatched_list["✅ 1️⃣"]
+      @store.items.clear
+      press(tick)
+      assert_equal MessageHandler::ALREADY_DELETED, last_text
+      assert_empty @revisits.rows
+      @handler = new_handler(nil)
+      press(tick)
+      assert_equal RevisitActions::NOT_SET_UP, last_text
+    end
+
     # --- Without NOTION_REVISITS_DB_ID ---
 
     def test_not_set_up
@@ -357,8 +417,10 @@ module KalavaraStash
       assert_equal "revisit 3d", @store.saved.first[:note]
       say("/recent")
       assert_equal ["🗑 1️⃣"], buttons(@api.sent.last).keys.grep(/🗑|⏰|📌/)
-      say("/revisits")
-      assert_equal RevisitActions::NOT_SET_UP, last_text
+      %w[/revisits /unwatched /watched].each do |command|
+        say(command)
+        assert_equal RevisitActions::NOT_SET_UP, last_text
+      end
       press("r:save:3d:#{PLAIN_LINK}")
       assert_equal RevisitActions::NOT_SET_UP, last_text
     end

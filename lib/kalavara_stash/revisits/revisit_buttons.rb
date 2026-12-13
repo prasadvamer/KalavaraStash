@@ -44,6 +44,22 @@ module KalavaraStash
            .each_slice(5).to_a
     end
 
+    # Rows of "✅ 1️⃣" under the unwatched links. page: the data of the button that opens
+    # the same page again, for example "list:1a2b3c4d.u:222:1".
+    # Both must fit into 64 bytes, so the id is written in base64 (22 characters, not 32).
+    def rows_for_unwatched(items, page)
+      items.map do |item, number|
+        id = [[DeleteButtons.plain(item.id)].pack("H*")].pack("m0").tr("+/", "-_").delete("=")
+        { text: "✅ #{Numbers.emoji(number)}", callback_data: "w:#{id}:#{page}" }
+      end.each_slice(5).to_a
+    end
+
+    # [link id, page], or nil if it is not a button from #rows_for_unwatched.
+    def parse_unwatched(data)
+      id, page = data.to_s.match(/\Aw:([\w-]{22}):((?:new|list|only)\b.+)\z/)&.captures
+      [id.tr("-_", "+/").unpack1("m").unpack1("H*"), page] if id
+    end
+
     # Under a revisit.
     def for_due(revisit_id)
       { inline_keyboard: [[button("✅ Done", "done", "-", revisit_id), button("😴 Snooze", "snooze", "-", revisit_id),

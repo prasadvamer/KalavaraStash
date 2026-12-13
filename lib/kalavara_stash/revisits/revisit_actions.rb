@@ -65,6 +65,19 @@ module KalavaraStash
       end
     end
 
+    # "✅ 1️⃣" under the unwatched links. page: the list to show again, now without this link.
+    def press_watched_button(query, link_id, page)
+      chat_id = query.message.chat.id
+      return reply(chat_id, NOT_SET_UP) unless @revisits
+
+      item = @store.find(link_id)
+      return reply(chat_id, MessageHandler::ALREADY_DELETED) unless item
+
+      @revisits.mark_done(link_id: item.id, title: short_title(item), chat_id: query.from.id)
+      view = @browser.open(page, viewer: query.from.id, text: nil, done: item.id)
+      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, MessageHandler::OLD_MENU)
+    end
+
     # Buttons that belong to a link. Everybody can have a revisit for every link, but
     # only the person who saved it can use the buttons under the "Saved" message.
     def press_link_button(query, action, choice, link_id)

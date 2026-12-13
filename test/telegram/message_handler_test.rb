@@ -268,7 +268,7 @@ module KalavaraStash
       assert_equal 7, @api.edited.last[:message_id]
       assert_includes @api.edited.last[:text], "30 days"
       @handler.handle(incoming("/categories recipes")) # Desserts had one link, so it is gone
-      assert_equal ["All in Recipes (1)", "Break Fast (1)", "⬅ Categories"], inline_labels
+      assert_equal ["All (1)", "Break Fast (1)", "⬅ Categories"], inline_labels
 
       press("yes:#{PLAIN_ID}") # pressed twice
       assert_equal MessageHandler::ALREADY_DELETED, @api.edited.last[:text]
@@ -502,13 +502,13 @@ module KalavaraStash
       assert_equal ["Recipes (1)"], inline_labels
       say("/categories Recipes Soups")
       assert @api.last_text.start_with?("No sub-category \"Soups\" in Recipes.\n\nRecipes (everyone)")
-      assert_equal ["All in Recipes (1)", "Desserts (1)", "⬅ Categories"], inline_labels
+      assert_equal ["All (1)", "Desserts (1)", "⬅ Categories"], inline_labels
     end
 
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start who], names.sort
+      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start unwatched watched who], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")

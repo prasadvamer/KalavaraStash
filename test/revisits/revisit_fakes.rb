@@ -21,6 +21,13 @@ class FakeRevisits
     add(format("%032x", @rows.size + 1), chat_id: chat_id, due: due, link_id: link_id, status: status, title: title)
   end
 
+  def mark_done(link_id:, title:, chat_id:)
+    raise error if error
+
+    add(format("%032x", @rows.size + 1), chat_id: chat_id, due: nil, link_id: link_id, title: title) if for_link(link_id, chat_id).empty?
+    for_link(link_id, chat_id).each { |row| row.status = "Done" }
+  end
+
   def find(id)
     before_find&.call
     @rows.find { |row| plain(row.id) == plain(id) }&.dup
@@ -37,6 +44,7 @@ class FakeRevisits
   def trash(id) = @rows.delete(row(id))
   def for_link(link_id, chat_id) = @rows.select { |row| plain(row.link_id) == plain(link_id) && row.chat_id == chat_id }
   def open_for(chat_id) = @rows.select { |row| row.chat_id == chat_id && ["Pending", "Morning sent"].include?(row.status) }.sort_by(&:due)
+  def done_links(chat_id) = @rows.select { |row| row.chat_id == chat_id && row.status == "Done" }.map(&:link_id)
   def due(statuses, today) = @rows.select { |row| statuses.include?(row.status) && row.due <= today }.map(&:dup)
 
   private

@@ -47,6 +47,8 @@ module KalavaraStash
       🕒 /recent - the latest links
       🔍 /search <word> - search titles, summaries and notes
       ⏰ /revisits - the links you want to revisit
+      👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies. Tap ✅ under a list to mark a link as done
+      ✅ /watched - links you marked as done
       🗑 /delete - reply with this to a "Saved" message to delete that link
       🙋 /who - who uses this bot
       🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
@@ -55,7 +57,7 @@ module KalavaraStash
       🆔 /myid - your Telegram user id
       ❓ /help - this message
 
-      Add "mine", "%{all}" or @Name to /categories, /recent and /search to choose whose links you see:
+      Add "mine", "%{all}" or @Name to /categories, /recent, /search, /unwatched and /watched to choose whose links you see:
       /categories Food mine
       /search pasta @%{name}
 
@@ -78,6 +80,8 @@ module KalavaraStash
       "categories" => "🗂 Browse categories",
       "search" => "🔍 Search saved links",
       "revisits" => "⏰ Links to revisit",
+      "unwatched" => "👀 Links not done yet",
+      "watched" => "✅ Links marked as done",
       "delete" => "🗑 Delete the link you reply to",
       "who" => "🙋 Who uses this bot",
       "ai" => "🤖 Which AI sorts your links",
@@ -118,7 +122,7 @@ module KalavaraStash
       @sorting = false # true while saved links are sorted again
       @learning = Mutex.new # one guide at a time
       @suggested = Set.new # changes of the tree that we already asked about
-      @browser = Browser.new(store: store, taxonomy: taxonomy, users: users, revisits: !revisits.nil?)
+      @browser = Browser.new(store: store, taxonomy: taxonomy, users: users, revisits: revisits)
       @pending = {} # chat id => link that still needs a note from the user
       @searching = {} # chat id => whose links to search, after we asked for a word
       @asked_date = {} # [chat id, user id] => link that gets a revisit, after "Custom"
@@ -236,7 +240,7 @@ module KalavaraStash
         names = @users.allowed_names
         heading = @users.tailored? ? "This bot is just for you #{@users.two? ? 'two' : names.size}:" : "Who uses this bot:"
         reply(chat_id, [heading, *names.map { |name| "• #{name}" }].join("\n"))
-      when "/categories", "/recent", "/search" then show(chat_id, user_id, command, args)
+      when "/categories", "/recent", "/search", "/unwatched", "/watched" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
       when "/refresh"
@@ -401,6 +405,9 @@ module KalavaraStash
       revisit_button = RevisitButtons.parse(query.data)
       return press_revisit_button(query, *revisit_button) if revisit_button
 
+      watched = RevisitButtons.parse_unwatched(query.data)
+      return press_watched_button(query, *watched) if watched
+
       change = ChangeButtons.parse(query.data)
       return press_change_button(query, change) if change
 
@@ -485,6 +492,10 @@ module KalavaraStash
       options = { user_id: whose, viewer: user_id }
       case command
       when "/categories" then categories(chat_id, args, options)
+      when "/unwatched", "/watched"
+        return reply(chat_id, NOT_SET_UP) unless @revisits
+
+        categories(chat_id, args, { **options, seen: command == "/watched" ? "w" : "u" })
       when "/recent" then show_page(chat_id, @browser.recent(**options))
       when "/search" then search(chat_id, args, options)
       end

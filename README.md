@@ -117,7 +117,7 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 ```
 
 - **🕒 Recent:** the latest links.
-- **🗂 Categories:** tap through the tree, level by level, until you see the links. **All in ...** shows every link of a branch, **Only in ...** the links that are in no deeper branch. See [The category tree](#the-category-tree).
+- **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, **Only here** the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
 - **🔍 Search:** the bot asks for a word. Your next message is the search. If you send a link instead, the bot saves it as usual.
 - **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until the bot's next message.
 
@@ -126,6 +126,7 @@ Under a list of links there are more buttons:
 - **👥 All** and the names: show the links of one person. They appear when more than one person uses the bot.
 - **🗑 1️⃣**, **🗑 2️⃣** ...: delete your own links, see [Deleting links](#deleting-links).
 - **⏰ 1️⃣** and **📌 2️⃣** ...: set a revisit, see [Revisits](#revisits).
+- **👀 Unwatched** and **✅ Watched**: show only one group, see [Unwatched and watched](#unwatched-and-watched). These are also on the category pages.
 - **◀ Back** and **Next ▶**: 10 links per page.
 
 The **☰ Menu** button of Telegram shows all commands with an icon and a short description.
@@ -141,6 +142,8 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
 | `/revisits` | The links you want to revisit, with buttons for done (✅) and move (⏰) |
+| `/unwatched [names]` | The categories with only the links you did not mark as done. `/unwatched Movies` opens one category |
+| `/watched [names]` | The same for the links you marked as done |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
@@ -148,7 +151,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
-`/categories`, `/recent` and `/search` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
+`/categories`, `/recent`, `/search`, `/unwatched` and `/watched` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
 
 | Word | Shows | Example |
 |---|---|---|
@@ -235,6 +238,14 @@ On a Friday, **Friday** means the Friday of the next week.
 Only you get your revisits, always in your private chat with the bot. Everyone has one revisit per link: a new date replaces the old one.
 
 If the bot was off at 10:00, it sends the revisit as soon as it runs again between 10:00 and midnight.
+
+### Unwatched and watched
+
+When you press **✅ Done** for a revisit, that link counts as watched. You can also press **✅ 1️⃣**, **✅ 2️⃣** ... under a list of unwatched links, with or without a revisit. A revisit that was still to come is then done too. Every other link is unwatched: without a revisit, with one that is still to come, and with one that you missed. A new revisit makes a watched link unwatched again.
+
+Tap **👀 Unwatched** or **✅ Watched** on a category page or under a list. The ✓ marks your choice, and the numbers of the categories then count only these links. The choice stays while you tap through the tree. Tap it again to see all links.
+
+Everyone has their own: what you mark as done stays unwatched for the others. This needs the database for revisits.
 
 ## Turning features on and off
 

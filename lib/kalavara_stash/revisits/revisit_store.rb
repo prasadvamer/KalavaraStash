@@ -44,6 +44,19 @@ module KalavaraStash
       request(:patch, "/pages/#{id}", properties: { "Status" => { select: { name: status } } })
     end
 
+    # This person has seen the link, also without a revisit before. Then the row has no date.
+    def mark_done(link_id:, title:, chat_id:)
+      existing = for_link(link_id, chat_id)
+      return existing.each { |revisit| update_status(revisit.id, RevisitSchedule::DONE) } if existing.any?
+
+      create({
+               "Name" => { title: rich_text(title) },
+               "Link" => { relation: [{ id: link_id }] },
+               "User chat_id" => { number: chat_id },
+               "Status" => { select: { name: RevisitSchedule::DONE } }
+             })
+    end
+
     # The revisits of one person for one link, also the ones that are done.
     def for_link(link_id, chat_id)
       collect({ and: [{ property: "Link", relation: { contains: link_id } }, of(chat_id)] })
@@ -51,6 +64,11 @@ module KalavaraStash
 
     # What is still to come for one person, the next one first.
     def open_for(chat_id) = collect({ and: [of(chat_id), with_status(RevisitSchedule::OPEN)] })
+
+    # The ids of the links that one person marked as done.
+    def done_links(chat_id)
+      collect({ and: [of(chat_id), with_status([RevisitSchedule::DONE])] }).filter_map(&:link_id)
+    end
 
     # Everybody's revisits with one of these statuses, up to this day.
     def due(statuses, today)
