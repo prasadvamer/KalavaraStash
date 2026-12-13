@@ -13,3 +13,7 @@ test_revisit_minutes: 1
 # you by name. The names are not here but in .env: ALLOWED_USER_IDS needs two or more ids
 # and USER_NAMES a different name for each. Otherwise the bot does not start.
 tailored_mode: true
+
+# Looks up on the web what a link or a text is about, when the AI needs to know more to sort
+# it. It also needs TAVILY_API_KEY in .env. Without the key nothing is searched.
+web_search: true

@@ -10,6 +10,7 @@ module KalavaraStash
   class RevisitScheduler
     INTERVAL = 5 * 60 # seconds
     TEST_INTERVAL = 60
+    TEXT_LIMIT = 3000 # characters of a saved text. Telegram allows 4096 in a message
 
     attr_reader :interval
 
@@ -94,9 +95,17 @@ module KalavaraStash
 
     def due_message(revisit, item, status)
       title = item.title.empty? ? revisit.title : item.title
-      lines = ["#{RevisitButtons::HEADING} #{title} (#{item.category})", item.url]
+      lines = ["#{RevisitButtons::HEADING} #{title} (#{item.category})", item.text? ? whole_text(item) : item.url]
       lines << RevisitButtons::LAST if status == RevisitSchedule::MISSED
       { text: lines.compact.join("\n"), reply_markup: RevisitButtons.for_due(revisit.id) }
+    end
+
+    # nil when the title already says everything
+    def whole_text(item)
+      text = item.note.to_s
+      return if text.empty? || text.split.join(" ") == item.title
+
+      text.size > TEXT_LIMIT ? "#{text[0, TEXT_LIMIT]}…" : text
     end
 
     def safely

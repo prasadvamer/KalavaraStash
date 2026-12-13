@@ -57,8 +57,12 @@ module KalavaraStash
               else [[all, HELP], *people.each_slice(NAMES_PER_ROW)]
               end
       { keyboard: rows.map { |row| row.map { |label| { text: label } } },
-        resize_keyboard: true, is_persistent: true, input_field_placeholder: "Send a link" }
+        resize_keyboard: true, is_persistent: true, input_field_placeholder: "Send a link or a text" }
     end
+
+    # Looks like a button for whose links to show, but not one that #scopes knows: a phone can
+    # still show the keyboard from before a name was changed. It is not a text to save.
+    def self.old_label?(text) = text.match?(/\A(?:[●○] )?(?:👥|👤) \S.{0,70}\z/)
 
     # { "👤 Person A" => user id }
     def self.names(users) = users.known_ids.to_h { |id| ["👤 #{users.name(id)}", id] }

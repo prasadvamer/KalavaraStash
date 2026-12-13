@@ -59,6 +59,26 @@ module KalavaraStash
       Telegram::Bot::Exceptions::ResponseError.new(response: response)
     end
 
+    def test_a_saved_text_comes_back_whole
+      @revisits.add(ID, chat_id: ME, due: DAY)
+      @links.item = NotionStore::Item.new(id: "a" * 32, title: "Try…", path: ["Recipes"], note: "Try cardamom\nin coffee", saved_by_id: ME)
+      run_at("10:00")
+      assert_equal "⏰ Revisit: Try… (Recipes)\nTry cardamom\nin coffee", @api.sent.last[:text]
+
+      { "Try…" => "⏰ Revisit: Try… (Recipes)", nil => "⏰ Revisit: Try… (Recipes)" }.each do |note, text|
+        @links.item.note = note
+        @revisits.add("c" * 32, chat_id: ME, due: DAY)
+        run_at("10:00")
+        assert_equal text, @api.sent.last[:text]
+        @revisits.trash("c" * 32)
+      end
+
+      @links.item.note = "long " * 819
+      @revisits.add("d" * 32, chat_id: ME, due: DAY)
+      run_at("10:00")
+      assert_operator @api.sent.last[:text].size, :<, 4000
+    end
+
     def test_morning_and_evening
       @revisits.add(ID, chat_id: ME, due: DAY)
       run_at("12:00", day: DAY - 1)

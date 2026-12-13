@@ -60,11 +60,11 @@ module KalavaraStash
     end
 
     def categorize_again(item, correction)
-      info = @metadata.fetch(item.url.to_s)
+      info, note = saved_info(item)
       saved_as = { title: item.title, path: Taxonomy.text(item.path) }
-      @categorizer.categorize(info, note: item.note.to_s, categories: @taxonomy.for_ai,
-                                    brain: knowledge_for(info, item.title, item.note, correction),
-                                    correction: { text: correction, saved_as: saved_as })
+      categorize_with_search(info, note: note, categories: @taxonomy.for_ai,
+                                   brain: knowledge_for(info, item.title, item.note, correction),
+                                   correction: { text: correction, saved_as: saved_as })
     end
 
     def fixed_buttons(page_id)

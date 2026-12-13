@@ -230,7 +230,7 @@ module KalavaraStash
     def describe_revisit(revisit, number)
       item = revisit.link_id && @store.find(revisit.link_id)
       date = revisit.due ? revisit.due.strftime("%a %-d %b %Y") : "no date"
-      "#{Numbers.emoji(number)} #{revisit.title}\n⏰ #{date}\n#{item ? item.url : '(this link was deleted)'}"
+      "#{Numbers.emoji(number)} #{revisit.title}\n⏰ #{date}\n#{item ? item.address : '(this link was deleted)'}"
     end
 
     # Replaces only the buttons under one of our messages.

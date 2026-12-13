@@ -104,6 +104,10 @@ module KalavaraStash
       text.empty? ? [] : [{ text: { content: text } }]
     end
 
+    # Notion's limit is for one part of a text, so a long text gets several parts. They are
+    # shorter than the limit, because an emoji can count as 2.
+    def long_text(text) = text.to_s.scan(/.{1,1000}/m).map { |part| { text: { content: part } } }
+
     def plain_text(page, column, type)
       (page.dig("properties", column, type) || []).map { |part| part["plain_text"] }.join
     end

@@ -29,6 +29,9 @@ module KalavaraStash
     # USER_NAMES, see Users.
     def tailored_mode? = @settings["tailored_mode"] == true
 
+    # Look up on the web what a link or a text is about. It also needs TAVILY_API_KEY.
+    def web_search? = @settings["web_search"] == true
+
     # A missing or wrong value counts as the default.
     def test_revisit_minutes
       minutes = @settings["test_revisit_minutes"]

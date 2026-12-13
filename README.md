@@ -24,7 +24,9 @@ Bot:  Saved: Recipes > Breakfasts > Kerala
 
 Anything that has a link: Instagram posts and reels, YouTube videos and any website. Write a few words next to the link and they are saved as a note, which you can search later. A message can contain more than one link. When the bot cannot read a page, it asks you what it is about.
 
-Text without a link, photos and files are not saved yet.
+And any text without a link: an idea, a task, a quote. Just send it. It is sorted like a link and has the same buttons. The beginning of the text is the title, and the whole text is in the column `Note`. Lists show `📝 Text` where a link has its address, and a [revisit](#revisits) brings back the text (the first 3,000 characters). Everything below about links is also true for texts.
+
+Photos and files are not saved yet.
 
 ## Setup
 
@@ -101,11 +103,25 @@ Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys
 
 After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active. Without `AI_PROVIDER` the bot uses Claude.
 
-- **Privacy:** the bot sends the link, its title, caption or page text, your note, your category names and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
+- **Privacy:** the bot sends the link, its title, caption or page text, the texts you save, your note, your category names and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
 - **Models:** each provider has a model setting, for example `GROQ_MODEL`. The default `openrouter/free` picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time.
 - **Two requests for each link:** with the [Stash Brain](#stash-brain), the bot asks the AI a second time after each saved or fixed link. So 50 free requests a day are enough for about 25 links.
 - **Thinking:** Groq and OpenRouter models think longer before they answer (reasoning effort `high`). The answer is better but takes more time.
 - **Limit reached:** the bot tells you and saves the link under `Unsorted > To Review`.
+
+## Web search
+
+Sometimes a link or a text only names something, for example `Aaram malayalam movie`. The bot can then look it up on the web, so that it finds the right place and writes a real summary.
+
+1. Create a free account on [app.tavily.com](https://app.tavily.com) and copy the API key. The free plan has 1,000 searches a month and needs no credit card.
+2. Put it in `TAVILY_API_KEY` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again.
+
+- **When it searches:** the AI decides, and it always searches when it is not sure about a link. It does not search when the link already says enough, or for small talk, personal notes and reminders. **✏️ Fix** can search too, `/reclassify` does not.
+- **Requests:** a search needs one more AI request for that link or text.
+- **Privacy:** the search words go to Tavily. The AI is told to leave out private things, but it can make mistakes.
+- **When the search fails** or the limit is reached, the bot saves as it does without it.
+
+Turn it off with `web_search: false` in `config/features.yml`.
 
 ## Buttons
 
@@ -118,7 +134,7 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 
 - **🕒 Recent:** the latest links.
 - **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, **Only here** the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
-- **🔍 Search:** the bot asks for a word. Your next message is the search. If you send a link instead, the bot saves it as usual.
+- **🔍 Search:** the bot asks for a word. Your next message is the search, not a text to save. If you send a link instead, the bot saves it as usual.
 - **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until the bot's next message.
 
 Under a list of links there are more buttons:
@@ -255,6 +271,7 @@ The file `config/features.yml` contains the settings of some features. It is par
 |---|---|---|
 | `test_revisit_button` | `false` | `true` shows **🧪 Test revisit** next to the revisit buttons. This revisit also comes at night, and then works like a normal one. The bot looks for revisits every minute instead of every 5 minutes |
 | `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
+| `web_search` | `true` | `true` looks up links and texts on the web when that helps, see [Web search](#web-search). It also needs `TAVILY_API_KEY` |
 | `tailored_mode` | `true` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
 
 On Render, commit and push the change instead.
@@ -292,6 +309,8 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
 | `lib/kalavara_stash/telegram/message_handler.rb` | Decides what to do with each message and command |
 | `lib/kalavara_stash/links/link_extractor.rb` | Splits a message into links and note |
+| `lib/kalavara_stash/links/plain_text.rb` | Title and information of a text without a link |
+| `lib/kalavara_stash/links/web_search.rb` | Searches the web with Tavily |
 | `lib/kalavara_stash/links/metadata.rb`, `lib/kalavara_stash/links/http_client.rb` | Read title, description and text of a link |
 | `lib/kalavara_stash/categorizer/categorizer.rb` | Chooses the AI from `AI_PROVIDER` |
 | `lib/kalavara_stash/categorizer/providers/` | One file per AI; `base.rb` has the shared instructions and checks |

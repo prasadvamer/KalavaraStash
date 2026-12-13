@@ -105,6 +105,21 @@ module KalavaraStash
       assert_equal({ rich_text: [{ text: { content: "222" } }] }, properties["Saved by ID"])
     end
 
+    def test_save_a_text_without_a_link
+      @store.answers = [{ "id" => "new-page" }]
+      text = "a" * 2500
+      @store.save(title: "T", url: nil, path: ["Food"], platform: "Text", thumbnail: nil, note: text, saved_by: "PersonB", saved_by_id: FRIEND)
+      properties = last_body[:properties]
+      assert_equal({ url: nil }, properties["URL"])
+      parts = properties["Note"][:rich_text].map { |part| part[:text][:content] }
+      assert_equal [text, 3], [parts.join, parts.size]
+    end
+
+    def test_address_of_links_and_texts
+      assert_equal "https://example.com", NotionStore::Item.new(url: "https://example.com").address
+      [nil, ""].each { |url| assert_equal "📝 Text", NotionStore::Item.new(url: url).address }
+    end
+
     def answer(**changes)
       { title: "The Film", path: ["Movies", "Thrillers"], summary: "S", tags: ["a"], subject: "The Film",
         topics: ["Crime, Drama", "Heist"], year: 2025, place: [], action: "Watch", key_facts: ["Genre: Crime", "Length: 2 h"], **changes }

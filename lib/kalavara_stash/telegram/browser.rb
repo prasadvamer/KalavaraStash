@@ -22,7 +22,7 @@ module KalavaraStash
     View = Struct.new(:text, :rows)
 
     PAGE_SIZE = 10
-    NOTHING_SAVED = "Nothing saved yet. Send me a link!".freeze
+    NOTHING_SAVED = "Nothing saved yet. Send me a link or a text!".freeze
     # subs: open a branch, list: all links in it, only: the links that are in no deeper branch
     # ".u" or ".w" behind it: see "seen" above
     BUTTON = /\A(?:(cats|new|find)|(subs|list|only):(\h{8}))(?:\.([uw]))?:(\d{1,20}):(\d{1,4})\z/
@@ -156,7 +156,7 @@ module KalavaraStash
     end
 
     def describe(item, number)
-      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{Taxonomy.text(item.path)}\n#{item.url}"
+      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{Taxonomy.text(item.path)}\n#{item.address}"
     end
 
     # A page of buttons to choose from.

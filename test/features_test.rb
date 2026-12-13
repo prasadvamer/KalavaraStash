@@ -30,6 +30,11 @@ module KalavaraStash
       ["", "tailored_mode:", "tailored_mode: false", "tailored_mode: maybe"].each { |text| refute load(text).tailored_mode?, text }
     end
 
+    def test_web_search
+      assert load("web_search: true").web_search?
+      ["", "web_search: false", "web_search: maybe"].each { |text| refute load(text).web_search?, text }
+    end
+
     def test_minutes
       assert_equal 3, load("test_revisit_minutes: 3").test_revisit_minutes
       assert_equal 1, Features.load("/does/not/exist.yml").test_revisit_minutes

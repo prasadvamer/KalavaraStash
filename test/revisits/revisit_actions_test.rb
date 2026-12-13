@@ -185,7 +185,23 @@ module KalavaraStash
       assert_equal "⏰ Revisit set for \"Appam\": Sat 19 Dec 2026, 10:00 JST", last_text
       assert_includes buttons(@api.buttons.last), "⏰ Sat 19 Dec"
       say("5 days") # only one answer
-      assert_includes last_text, "Send me a link to save."
+      assert_equal MessageHandler::NOTHING_TO_SAVE, last_text
+    end
+
+    def test_revisit_in_a_text
+      say("Call the dentist, revisit 3d")
+      assert_equal ["Call the dentist", "Call the dentist"], @store.saved.last.values_at(:title, :note)
+      assert_equal [[ME, "2026-12-17", "Pending"]], dues
+      say("/revisits")
+      assert_includes last_text, "1️⃣ Call the dentist\n⏰ Thu 17 Dec 2026\n📝 Text"
+
+      say("remind me to call\nmom tomorrow") # the date is a part of the sentence
+      assert_equal "remind me to call\nmom tomorrow", @store.saved.last[:note]
+      assert_includes last_text, "⏰ Revisit: Tue 15 Dec"
+
+      say("revisit 3d") # nothing to save
+      assert_equal 2, @store.saved.size
+      assert_equal MessageHandler::NOTHING_TO_SAVE, last_text
     end
 
     def test_custom_today

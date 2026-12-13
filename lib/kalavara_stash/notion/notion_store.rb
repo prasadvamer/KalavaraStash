@@ -2,7 +2,7 @@ require_relative "notion_database"
 require_relative "../categorizer/taxonomy"
 
 module KalavaraStash
-  # Saves links to a Notion database and reads them back.
+  # Saves links and texts to a Notion database and reads them back.
   class NotionStore < NotionDatabase
     # id is the Notion page id.
     # path is the place in the category tree, for example ["Technology", "AI"].
@@ -10,6 +10,12 @@ module KalavaraStash
     # has_path: false for links from before the tree had 4 levels, when nothing moved them since.
     Item = Struct.new(:id, :title, :url, :path, :saved_by, :saved_by_id, :note, :summary, :has_path, keyword_init: true) do
       def category = path&.first
+
+      # A text that was saved without a link. The whole text is in the note.
+      def text? = url.to_s.empty?
+
+      # For the lists
+      def address = text? ? "📝 Text" : url
     end
 
     # One column for each level of the tree.
@@ -51,14 +57,14 @@ module KalavaraStash
     # Every saved link, newest first. user_id: only the links of this person.
     def all(user_id: nil) = collect(saved_by(user_id))
 
-    # answer: what the AI wrote, see #answer_columns. Returns the id of the new page.
+    # url: nil for a text. answer: what the AI wrote, see #answer_columns. Returns the id of the new page.
     def save(url:, platform:, thumbnail:, note:, saved_by:, saved_by_id:, **answer)
       create({
                **answer_columns(**answer),
                "URL" => { url: url_or_nil(url) },
                "Platform" => { select: { name: platform } },
                "Thumbnail" => { url: url_or_nil(thumbnail) },
-               "Note" => { rich_text: rich_text(note) },
+               "Note" => { rich_text: long_text(note) },
                "Saved by" => { select: { name: self.class.option_name(saved_by) } },
                "Saved by ID" => { rich_text: rich_text(saved_by_id) }
              })

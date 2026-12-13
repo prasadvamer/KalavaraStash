@@ -1,6 +1,6 @@
 require_relative "../categorizer/categorizer"
 require_relative "../categorizer/taxonomy"
-require_relative "../links/metadata"
+require_relative "../links/plain_text"
 require_relative "../notion/notion_store"
 
 module KalavaraStash
@@ -86,24 +86,34 @@ module KalavaraStash
     end
 
     def sort_again(item, tree)
-      result = @categorizer.categorize(info_for(item), note: item.note.to_s, categories: tree.for_ai,
-                                                       brain: @brain ? @brain.rules_text : "")
+      info, note = info_for(item)
+      result = @categorizer.categorize(info, note: note, categories: tree.for_ai, brain: @brain ? @brain.rules_text : "")
       path = place_for(tree.resolve(result[:path]))
       # A link that the AI never saw has no good title and summary yet.
       fields = item.category == Taxonomy::UNSORTED ? MessageHandler::ANSWER_FIELDS : DETAILS
+      fields -= [:title] if item.text? # it is the beginning of the text
       put(item, path, **result.slice(*fields))
       tree.add(path)
       path == item.path ? :same : :moved
     end
 
+    # What the AI gets to see of a saved link or text: the information, and the user's note.
+    # The note of a text is the text itself.
+    def saved_info(item)
+      info = item.text? ? PlainText.info(item.note, title: item.title) : @metadata.fetch(item.url)
+      # A web search may have found more than the link or the text says. It is in the summary.
+      info.description ||= item.summary unless info.empty? || item.summary.to_s.empty? || item.category == Taxonomy::UNSORTED
+      [info, item.text? ? "" : item.note.to_s]
+    end
+
     # When the page cannot be read any more, we use what we know.
     def info_for(item)
-      info = @metadata.fetch(item.url.to_s)
-      return info unless info.empty?
-
-      info.title = item.title
-      info.description = item.summary unless item.category == Taxonomy::UNSORTED
-      info
+      info, note = saved_info(item)
+      if info.empty?
+        info.title = item.title
+        info.description = item.summary unless item.category == Taxonomy::UNSORTED
+      end
+      [info, note]
     end
 
     def put(item, path, **details)
@@ -129,8 +139,9 @@ module KalavaraStash
       place = Taxonomy.text(change.from)
       wish = "Keep it in \"#{place}\", but one level deeper, in the one of these groups that fits: #{groups.join(', ')}. " \
              "If none fits, leave it directly in \"#{place}\"."
-      result = @categorizer.categorize(info_for(item), note: item.note.to_s, categories: @taxonomy.for_ai,
-                                                       correction: { text: wish, saved_as: { title: item.title, path: place } })
+      info, note = info_for(item)
+      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai,
+                                             correction: { text: wish, saved_as: { title: item.title, path: place } })
       group = groups.find { |name| result[:path].any? { |other| Taxonomy.same?(name, other) } }
       return :same unless group
 

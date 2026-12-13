@@ -69,8 +69,8 @@ module KalavaraStash
       def name = "Fake"
       def model = "test-model"
 
-      def categorize(_info, note:, categories:, **)
-        @calls << { note: note, categories: categories }
+      def categorize(info, note:, categories:, **)
+        @calls << { info: info, note: note, categories: categories }
         raise error if error
 
         { title: "Appam", path: ["recipes", "Break, Fast"], summary: "How to make appam.",
@@ -174,6 +174,150 @@ module KalavaraStash
       @handler.handle(incoming("https://example.com/a"))
       assert_equal "Unsorted", @store.saved.first[:path].first
       assert_includes @api.last_text, "free limit of Groq"
+    end
+
+    # --- Web search ---
+
+    # The first answer asks for a search, the second one knows more.
+    class SearchingCategorizer < FakeCategorizer
+      attr_accessor :query, :second_error
+
+      def categorize(_info, lookup: false, findings: nil, **options)
+        @calls << { lookup: lookup, findings: findings, note: options[:note] }
+        raise second_error if findings && second_error
+
+        answer = { title: "Aaram", summary: "Unknown.", tags: [], confidence: "low", path: %w[Movies Malayalam] }
+        answer = answer.merge(path: %w[Movies Malayalam Thrillers], summary: "A 2026 crime thriller.", confidence: "high") if findings
+        lookup ? answer.merge(search_query: query) : answer
+      end
+    end
+
+    FakeSearch = Struct.new(:results, :queries) do
+      def search(query)
+        queries << query
+        results
+      end
+    end
+
+    def search_with(results, query: "Aaram malayalam movie")
+      @categorizer = SearchingCategorizer.new
+      @categorizer.query = query
+      @search = FakeSearch.new(results, [])
+      @handler = MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([%w[Movies Malayalam]]),
+                                    metadata: Metadata.new(http: @http), categorizer: @categorizer, web_search: @search,
+                                    users: Users.new(allowed_ids: [OWNER]), logger: Logger.new(nil))
+    end
+
+    FOUND = [{ title: "Aaram", content: "A crime thriller." }].freeze
+
+    def test_looks_up_texts_and_links
+      ["Aaram malayalam movie", "https://example.com/a"].each do |text|
+        search_with(FOUND)
+        @handler.handle(incoming(text))
+        assert_equal ["Aaram malayalam movie"], @search.queries
+        assert_equal [{ query: "Aaram malayalam movie", results: FOUND }], @categorizer.calls.filter_map { |call| call[:findings] }
+        assert_equal 2, @categorizer.calls.size
+        assert_equal "Saved: Movies > Malayalam > Thrillers\nA 2026 crime thriller.", @api.last_text
+        refute_includes @store.saved.last, :search_query
+      end
+      assert_equal "Aaram malayalam movie", @store.saved.first[:title]
+    end
+
+    def test_no_search_when_it_is_not_needed
+      search_with(FOUND, query: nil)
+      @handler.handle(incoming("ok"))
+      assert_empty @search.queries
+      assert_equal 1, @categorizer.calls.size
+    end
+
+    def test_an_unclear_link_is_always_looked_up
+      search_with(FOUND, query: nil) # the first answer has a low confidence
+      @handler.handle(incoming("https://example.com/a my private note"))
+      assert_equal 1, @search.queries.size
+      assert @search.queries.first.start_with?("Understanding Ruby Blocks")
+      refute_includes @search.queries.first, "private"
+      assert_equal 2, @categorizer.calls.size
+    end
+
+    def test_a_failed_search_keeps_the_first_answer
+      search_with([])
+      @handler.handle(incoming("Aaram malayalam movie"))
+      assert_equal 1, @categorizer.calls.size
+      assert_equal %w[Movies Malayalam], @store.saved.last[:path]
+
+      search_with(FOUND)
+      @categorizer.second_error = Categorizer::RateLimited.new("Limit.")
+      @handler.handle(incoming("Aaram malayalam movie"))
+      assert_equal %w[Movies Malayalam], @store.saved.last[:path]
+    end
+
+    def test_without_a_key_the_ai_is_not_asked_for_a_search
+      search_with(FOUND)
+      @handler = new_handler
+      @handler.handle(incoming("Aaram malayalam movie"))
+      assert_equal [false], @categorizer.calls.map { |call| call[:lookup] }
+    end
+
+    # --- Texts without a link ---
+
+    def test_saves_a_text_like_a_link
+      @handler.handle(incoming("Try cardamom\nin the  coffee", from: FRIEND))
+      saved = @store.saved.first
+      assert_equal "Try cardamom in the coffee", saved[:title]
+      assert_equal "Try cardamom\nin the  coffee", saved[:note]
+      assert_nil saved[:url]
+      assert_equal [["Recipes", "Break Fast"], "Text", "Test", FRIEND], saved.values_at(:path, :platform, :saved_by, :saved_by_id)
+      assert_equal "Saved: Recipes > Break Fast\nHow to make appam.", @api.last_text
+      assert_equal ["fix:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
+      assert_empty @http.requests
+      info = @categorizer.calls.first[:info]
+      assert_equal ["Text", "Try cardamom\nin the  coffee", nil], info.to_h.values_at(:platform, :text, :url)
+    end
+
+    def test_a_long_text_has_a_short_title_and_stays_whole
+      text = "coconut " * 400
+      @handler.handle(incoming(text))
+      saved = @store.saved.first
+      assert_operator saved[:title].size, :<=, 100
+      assert saved[:title].end_with?("coconut…")
+      assert_equal text.strip, saved[:note]
+    end
+
+    def test_text_is_saved_even_when_the_ai_fails
+      @categorizer.error = Categorizer::Error.new("No answer.")
+      @handler.handle(incoming("Try cardamom"))
+      assert_equal [["Unsorted", "To Review"], "Try cardamom", "Try cardamom"], @store.saved.first.values_at(:path, :title, :note)
+    end
+
+    def test_messages_that_are_not_a_text_to_save
+      { "● 👤 Old Name" => MessageHandler::OLD_KEYBOARD, "👥 Both" => MessageHandler::OLD_KEYBOARD }.each do |text, answer|
+        @handler.handle(incoming(text))
+        assert_equal answer, @api.last_text
+      end
+      without_text = incoming("x").to_h.except(:text)
+      [{}, { caption: "my lunch" }].each do |content| # for example a sticker, and a photo
+        @handler.handle(Telegram::Bot::Types::Message.new(**without_text, **content))
+        assert_equal MessageHandler::NOTHING_TO_SAVE, @api.last_text
+      end
+      ["🕒 Recent", "❓ Help", "○ 👤 Mine", "/recent"].each { |text| @handler.handle(incoming(text)) }
+      assert_empty @store.saved
+    end
+
+    def test_strangers_cannot_save_a_text
+      @handler.handle(incoming("hello", from: STRANGER))
+      assert_empty @store.saved + @categorizer.calls
+    end
+
+    def test_lists_and_delete_with_a_text
+      @store.items = [NotionStore::Item.new(id: PAGE_ID, title: "Try cardamom", url: nil, path: ["Recipes"], saved_by_id: OWNER, note: "Try cardamom")]
+      ["/recent", "/search cardamom", "/categories recipes desserts"].each do |command|
+        @handler.handle(incoming(command))
+        assert @api.last_text.end_with?("1️⃣ Try cardamom — PersonA\nRecipes\n📝 Text"), command
+      end
+      press("ask:#{PLAIN_ID}")
+      assert_equal 'Delete "Try cardamom"?', @api.last_text
+      press("yes:#{PLAIN_ID}")
+      assert_equal [PLAIN_ID], @store.trashed
     end
 
     def test_ai_command
@@ -396,7 +540,7 @@ module KalavaraStash
       say("gold mine") # not a command, so "mine" is a normal word here
       assert_equal [:search, "gold mine", nil], @store.calls.last
       say("hello") # only one message is the answer
-      assert_includes @api.last_text, "Send me a link to save."
+      assert_equal ["hello"], @store.saved.map { |saved| saved[:title] }
     end
 
     def test_a_link_cancels_the_search

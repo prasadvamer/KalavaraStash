@@ -161,7 +161,7 @@ module KalavaraStash
     # --- The answer ---
 
     def test_strict_schemas_need_every_field
-      [Categorizer::Base::SCHEMA, Categorizer::Base::GUIDE_SCHEMA].each do |schema|
+      [Categorizer::Base::SCHEMA, Categorizer::Base::LOOKUP_SCHEMA, Categorizer::Base::GUIDE_SCHEMA].each do |schema|
         assert_equal schema[:properties].keys.map(&:to_s).sort, schema[:required].sort
       end
     end
@@ -199,6 +199,21 @@ module KalavaraStash
       prompt = requests.first[:body][:messages][1][:content]
       assert_operator prompt.index("RULES HERE"), :<, prompt.index("Old title")
       assert_operator prompt.index("Old title"), :<, prompt.index("it is a movie")
+    end
+
+    def test_asks_what_to_look_up_only_when_we_can_search
+      provider = groq
+      requests = stub_http(provider, *["Aaram movie", nil, "null", ""].map { |query| [200, openai_answer(ANSWER.merge(search_query: query).to_json)] },
+                           [200, openai_answer(ANSWER.to_json)])
+      queries = Array.new(4) { provider.categorize(INFO, note: "", categories: "", lookup: true)[:search_query] }
+      assert_equal ["Aaram movie", nil, nil, nil], queries
+      assert_includes requests.first[:body][:messages][0][:content], "search_query"
+      assert_equal Categorizer::Base::LOOKUP_SCHEMA, requests.first[:body][:response_format][:json_schema][:schema]
+
+      provider.categorize(INFO, note: "", categories: "", findings: { query: "Aaram movie", results: [{ title: "Aaram", content: "A crime thriller." }] })
+      refute_includes requests.last[:body][:messages][0][:content], "search_query"
+      assert_equal Categorizer::Base::SCHEMA, requests.last[:body][:response_format][:json_schema][:schema]
+      assert_includes requests.last[:body][:messages][1][:content], "A crime thriller."
     end
 
     def test_rewrite_guide

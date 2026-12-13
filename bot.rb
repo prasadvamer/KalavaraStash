@@ -14,6 +14,7 @@ require_relative "lib/kalavara_stash/features"
 require_relative "lib/kalavara_stash/log"
 require_relative "lib/kalavara_stash/telegram/message_handler"
 require_relative "lib/kalavara_stash/links/metadata"
+require_relative "lib/kalavara_stash/links/web_search"
 require_relative "lib/kalavara_stash/notion/notion_store"
 require_relative "lib/kalavara_stash/revisits/revisit_scheduler"
 require_relative "lib/kalavara_stash/revisits/revisit_store"
@@ -111,6 +112,14 @@ logger.info("Brain: #{brain ? "#{brain.guides.size} guides, #{brain.rules.size} 
 logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
 logger.info("AI: #{categorizer.name} (#{categorizer.model})")
 
+if features.web_search? && env("TAVILY_API_KEY")
+  web_search = KalavaraStash::WebSearch.new(api_key: env("TAVILY_API_KEY"), logger: logger)
+end
+logger.info("Web search: #{if web_search then 'on'
+                           elsif features.web_search? then 'off (TAVILY_API_KEY is empty)'
+                           else 'off (config/features.yml)'
+                           end}")
+
 handler = KalavaraStash::MessageHandler.new(
   api: bot.api,
   store: store,
@@ -121,6 +130,7 @@ handler = KalavaraStash::MessageHandler.new(
   logger: logger,
   revisits: revisits,
   brain: brain,
+  web_search: web_search,
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 

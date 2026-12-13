@@ -217,11 +217,35 @@ module KalavaraStash
       assert_equal 'For links like "The Film" (now Movies > Thrillers): this is about the movie', rules.last
       assert_equal "Movies > Thrillers", @categorizer.guide_calls.last[:branch]
 
-      say("thanks") # only one message is the correction
-      assert_equal 1, @store.updates.size
       say("/categories") # Videos had one link, so it is gone
       labels = @api.sent.last.dig(:reply_markup, :inline_keyboard).flatten.map { |button| button[:text] }
       assert_equal ["Films (1)", "Movies (2)"], labels
+
+      say("thanks") # only one message is the correction, the next one is a new text
+      assert_equal 1, @store.updates.size
+      assert_equal "thanks", @store.items.last.title
+    end
+
+    def test_fix_and_sort_a_text
+      seen = nil
+      @categorizer.answer = lambda do |info, options|
+        seen = [info.platform, info.title, info.text, options[:note]]
+        { title: "Another title", path: %w[Movies Thrillers], summary: "S", tags: [], confidence: "high" }
+      end
+      say("Watch it\nwith Amma")
+      press("fix:#{PLAIN_LINK}")
+      assert texts.last.start_with?("What should I change about \"Watch it with Amma\"?")
+      say("it is a movie")
+      assert_equal ["Text", "Watch it with Amma", "Watch it\nwith Amma", ""], seen
+
+      @store.row(LINK).title = "Watch it with Amma"
+      @store.row(LINK).path = ["Unsorted", "To Review"]
+      seen = nil
+      say("/reclassify")
+      press("sort:all", text: texts.last)
+      assert_equal ["Text", "Watch it with Amma", "Watch it\nwith Amma", ""], seen
+      refute_includes @store.updates.last, :title # the text stays the title
+      assert_equal %w[Movies Thrillers], @store.row(LINK).path
     end
 
     def test_fix_can_be_tried_again

@@ -1,6 +1,6 @@
 # KalavaraStash: Setup guide (മലയാളം)
 
-Telegram-ൽ ഒരു link അയച്ചാൽ അത് എന്തിനെക്കുറിച്ചാണെന്ന് മനസ്സിലാക്കി, category കണ്ടെത്തി, Notion-ൽ save ചെയ്യുന്ന bot ആണ് KalavaraStash.
+Telegram-ൽ ഒരു link അല്ലെങ്കിൽ text അയച്ചാൽ അത് എന്തിനെക്കുറിച്ചാണെന്ന് മനസ്സിലാക്കി, category കണ്ടെത്തി, Notion-ൽ save ചെയ്യുന്ന bot ആണ് KalavaraStash.
 
 നിങ്ങളുടെ computer-ൽ Docker മാത്രം മതി. Ruby-യും gems-ഉം Docker container-ന്റെ ഉള്ളിലാണ് പ്രവർത്തിക്കുന്നത്, computer-ൽ install ചെയ്യുന്നില്ല.
 
@@ -51,7 +51,7 @@ Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്�
 2. API keys എന്ന ഭാഗത്ത് പുതിയ key ഉണ്ടാക്കി copy ചെയ്യുക. ഇതാണ് `ANTHROPIC_API_KEY`.
 3. Billing എന്ന ഭാഗത്ത് credit ചേർക്കുക. Claude-ന്റെ chat subscription-ഉം API-യും വേറെയാണ്. API-ക്ക് പ്രത്യേകം പണം അടയ്ക്കണം.
 
-**Privacy:** Link, അതിന്റെ title, caption അല്ലെങ്കിൽ page text, നിങ്ങളുടെ note, categories-ന്റെ പേരുകൾ എന്നിവയാണ് AI-യിലേക്ക് അയയ്ക്കുന്നത്. Gemini free tier-ൽ ഈ content Google-ന് അവരുടെ products മെച്ചപ്പെടുത്താൻ ഉപയോഗിക്കാം. OpenRouter-ൽ ഇത് model നടത്തുന്ന company-യെ ആശ്രയിച്ചിരിക്കും. Private ആയ കാര്യങ്ങൾ note-ൽ എഴുതാതിരിക്കുക.
+**Privacy:** Link, അതിന്റെ title, caption അല്ലെങ്കിൽ page text, നിങ്ങൾ save ചെയ്യുന്ന text, നിങ്ങളുടെ note, categories-ന്റെ പേരുകൾ എന്നിവയാണ് AI-യിലേക്ക് അയയ്ക്കുന്നത്. Gemini free tier-ൽ ഈ content Google-ന് അവരുടെ products മെച്ചപ്പെടുത്താൻ ഉപയോഗിക്കാം. OpenRouter-ൽ ഇത് model നടത്തുന്ന company-യെ ആശ്രയിച്ചിരിക്കും. Private ആയ കാര്യങ്ങൾ note-ൽ എഴുതാതിരിക്കുക.
 
 ## 3. Notion തയ്യാറാക്കുക
 
@@ -136,6 +136,7 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 ## ഉപയോഗിക്കുന്ന വിധം
 
 - Link അയയ്ക്കുക. കൂടെ ഒരു ചെറിയ note-ഉം എഴുതാം.
+- Link ഇല്ലാത്ത text-ഉം അയയ്ക്കാം. അതും link പോലെ തന്നെ save ആകും. മുഴുവൻ text-ഉം Notion-ലെ `Note` എന്ന column-ൽ കാണാം.
 - Bot-ന് link വായിക്കാൻ കഴിഞ്ഞില്ലെങ്കിൽ `What is this about?` എന്നു ചോദിക്കും. കുറച്ച് വാക്കുകളിൽ മറുപടി കൊടുത്താൽ മതി. Private Instagram posts-ന് ഇത് സാധാരണമാണ്.
 
 ### Buttons

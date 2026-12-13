@@ -24,4 +24,4 @@ services:
         sync: false
       - key: NOTION_BRAIN_DB_ID
         sync: false
-      # Optional: add USER_NAMES or YOUTUBE_API_KEY in the Render dashboard if you need them.
+      # Optional: add USER_NAMES, TAVILY_API_KEY or YOUTUBE_API_KEY in the Render dashboard if you need them.

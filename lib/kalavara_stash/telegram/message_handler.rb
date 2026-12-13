@@ -6,6 +6,7 @@ require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
 require_relative "fix_actions"
 require_relative "../links/link_extractor"
+require_relative "../links/plain_text"
 require_relative "../log"
 require_relative "../notion/notion_store"
 require_relative "../revisits/revisit_actions"
@@ -29,11 +30,13 @@ module KalavaraStash
     HELP_TEMPLATE = <<~TEXT.freeze
       %{title}
 
-      Send me a link (Instagram, YouTube or any website) and I will categorise it and save it to Notion. You can add a short note in the same message.
+      Send me a link (Instagram, YouTube or any website) or a text, and I will categorise it and save it to Notion. You can add a short note in the same message as a link.
 
-      You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link. I send you the link at 10:00 (Japan time), and again at 18:00 if you did not press Done.
+      You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link or text. I send it to you at 10:00 (Japan time), and again at 18:00 if you did not press Done.
 
       Did I get it wrong? Tap ✏️ Fix under the "Saved" message and tell me what to change.
+
+      Everything below works for links and for texts.
 
       Use the buttons at the bottom:
       🕒 Recent - the latest links
@@ -93,6 +96,8 @@ module KalavaraStash
 
     OLD_MENU = "This menu is old. Tap #{BottomKeyboard::CATEGORIES} again. If that does not help, send /refresh.".freeze
     QUESTION = "What is this about? Send a few words.".freeze
+    NOTHING_TO_SAVE = "Send me a link or a text to save. /help shows what I can do.".freeze
+    OLD_KEYBOARD = "This button is old. Here are the new ones.".freeze
     ALREADY_DELETED = "This link is already deleted.".freeze
     # The parts of the AI's answer that go to Notion. The path is added separately.
     ANSWER_FIELDS = %i[title summary tags subject topics year place action key_facts].freeze
@@ -100,12 +105,13 @@ module KalavaraStash
 
     # revisits: a RevisitStore, or nil when revisits are not set up.
     # brain: a Brain, or nil when it is not set up.
+    # web_search: a WebSearch, or nil when it is turned off or has no key.
     # background: runs a block in another thread. The tests run it at once.
     # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
-                   brain: nil, background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
+                   brain: nil, web_search: nil, background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
       @store = store
       @taxonomy = taxonomy
@@ -117,6 +123,7 @@ module KalavaraStash
       @test_revisit_minutes = test_revisit_minutes
       @clock = clock
       @brain = brain
+      @web_search = web_search
       @background = background
       @pause = pause
       @sorting = false # true while saved links are sorted again
@@ -270,7 +277,7 @@ module KalavaraStash
 
     def greeting(user_id) = ("Hi #{@users.name(user_id)}! 👋\n\n" if @users.tailored?)
 
-    # --- Saving links ----------------------------------------------------------
+    # --- Saving links and texts ------------------------------------------------
 
     # search_options: set when we have just asked for a word to search.
     def handle_text(chat_id, message, text, search_options)
@@ -287,14 +294,26 @@ module KalavaraStash
       return search(chat_id, found.note, search_options) if search_options && url.nil? && !found.note.empty?
 
       url ||= @pending[chat_id]
-      if url.nil? || found.note.empty?
-        @logger.debug("No link in the message and no question waiting for an answer")
-        return reply(chat_id, "Send me a link to save. /help shows what I can do.")
-      end
+      return save_text(chat_id, message, found.note, note, due) if url.nil?
+      return reply(chat_id, NOTHING_TO_SAVE) if found.note.empty?
+
       @logger.debug("Note for the link I asked about: #{Log.preview(url, 80)}")
 
       @pending.delete(chat_id) if @pending[chat_id] == url
       save_link(chat_id, message.from.id, url, note, due)
+    end
+
+    # A message without a link is saved itself.
+    # line: the message in one line. note, due: the same without a revisit, and its day.
+    def save_text(chat_id, message, line, note, due)
+      # Photos and files are not saved, so their caption alone is not worth much.
+      return reply(chat_id, NOTHING_TO_SAVE) if message.text.nil? || note.empty?
+      return reply(chat_id, OLD_KEYBOARD) if BottomKeyboard.old_label?(message.text)
+
+      text = note == line ? message.text.strip : note # with its line breaks, when nothing was cut out
+      @logger.debug("No link in the message: saving the text")
+      @api.send_chat_action(chat_id: chat_id, action: "typing")
+      save_item(chat_id, message.from.id, PlainText.info(text), text, due)
     end
 
     # Our question contains the link. When the user replies to it, we read the link
@@ -319,7 +338,13 @@ module KalavaraStash
         return ask_for_note(chat_id, url)
       end
 
-      result = classify(info, note)
+      save_item(chat_id, user_id, info, note, due, url: url)
+    end
+
+    # url: nil for a text. Then the note is the whole text.
+    def save_item(chat_id, user_id, info, note, due, url: nil)
+      result = classify(info, url ? note : "")
+      result = result.merge(title: PlainText.title(note)) unless url
       path = place_for(result[:path])
       place = Taxonomy.text(path)
       @logger.debug("Category: #{place} (the AI wrote #{Taxonomy.text(result[:path])})") if path != result[:path]
@@ -365,16 +390,50 @@ module KalavaraStash
     def classify(info, note)
       start = Log.clock
       @logger.debug("Asking #{@categorizer.name} (#{@categorizer.model}), #{@taxonomy.size} known categories")
-      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai, brain: knowledge_for(info, note))
+      result = categorize_with_search(info, note: note, categories: @taxonomy.for_ai, brain: knowledge_for(info, note))
       @logger.debug("AI answer in #{Log.since(start)}: #{Taxonomy.text(result[:path])}, " \
                     "confidence #{result[:confidence]}, title #{Log.preview(result[:title], 50)}, " \
                     "tags #{Array(result[:tags]).first(5).join(', ')}")
       result
     rescue Categorizer::Error => e
       @logger.error("AI failed after #{Log.since(start)}, saving to #{Taxonomy::UNSORTED}: #{e.message}")
-      title = [info.title, info.description, note].find { |text| !text.to_s.empty? }
+      title = [info.title, info.description, note, info.text].find { |text| !text.to_s.empty? }
       { title: title[0, 100], path: [Taxonomy::UNSORTED, Taxonomy::TO_REVIEW],
         summary: "#{e.message} Saved without a category.", tags: [], confidence: "high" }
+    end
+
+    # The AI says in its first answer if a web search would help. Only then we search and ask
+    # it once more. When one of these fails, the first answer is good enough.
+    def categorize_with_search(info, **options)
+      return @categorizer.categorize(info, **options) unless @web_search
+
+      answer = @categorizer.categorize(info, **options, lookup: true)
+      query = answer[:search_query] || topic_of_unclear_link(info, answer)
+      unless query
+        @logger.debug("Web search: skipped, the AI did not need it (confidence #{answer[:confidence]})")
+        return answer
+      end
+
+      start = Log.clock
+      results = @web_search.search(query)
+      @logger.debug("Web search: #{Log.preview(query)}, #{results.size} results in #{Log.since(start)}#{', keeping the first answer' if results.empty?}")
+      return answer if results.empty?
+
+      begin
+        @categorizer.categorize(info, **options, findings: { query: query, results: results })
+      rescue Categorizer::Error => e
+        @logger.warn("No second answer after the web search: #{e.message}")
+        answer
+      end
+    end
+
+    # When the AI is not sure about a link but has no words for a search, we search for what
+    # the page says. Never for a text or a note of the user: they can be private.
+    def topic_of_unclear_link(info, answer)
+      return if answer[:confidence] != "low" || info.platform == PlainText::PLATFORM
+
+      words = [info.title, info.description].compact.join(" ").gsub(/[#@]\S+/, " ").split.join(" ")
+      words[0, 150] unless words.empty?
     end
 
     # Turns the names from the AI into a path for Notion, with the spelling that exists.
