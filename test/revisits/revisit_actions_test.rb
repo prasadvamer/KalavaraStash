@@ -53,6 +53,8 @@ module KalavaraStash
       attr_reader :notes
 
       def initialize = @notes = []
+      def name = "Fake"
+      def model = "test-model"
 
       def categorize(_info, note:, categories:)
         @notes << note

@@ -207,6 +207,10 @@ The file `config/features.yml` contains the settings of some features. It is par
 
 On Render, commit and push the change instead.
 
+## Logs
+
+On your own computer the log shows every message: what came in, what the AI answered, the Notion save and the reply. On Render it shows only the start, the saved links and problems. Choose another level with `LOG_LEVEL` in `.env`: `debug`, `info`, `warn` or `error`. The log never shows tokens, keys or whole messages, only their first 60 characters.
+
 ## Tests
 
 The tests need no network and no keys.

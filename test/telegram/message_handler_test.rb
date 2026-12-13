@@ -107,6 +107,29 @@ module KalavaraStash
       assert_empty @http.requests
     end
 
+    def test_debug_log_follows_a_saved_link
+      log = StringIO.new
+      @handler = MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([["Recipes", "Desserts"]]),
+                                    metadata: Metadata.new(http: @http), categorizer: @categorizer,
+                                    users: Users.new(allowed_ids: [OWNER]), logger: Log.build("debug", default: "info", io: log))
+      @handler.handle(incoming("https://example.com/a breakfast idea"))
+      lines = log.string
+      assert_includes lines, "← Text from Test (1)"
+      assert_includes lines, "AI answer in"
+      assert_includes lines, "Saved to Notion in"
+      assert_includes lines, "Recipes > Break Fast"
+      assert_includes lines, "→ Reply to 1: \"Saved: Recipes > Break Fast"
+    end
+
+    def test_info_log_stays_quiet
+      log = StringIO.new
+      @handler = MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([["Recipes", "Desserts"]]),
+                                    metadata: Metadata.new(http: @http), categorizer: @categorizer,
+                                    users: Users.new(allowed_ids: [OWNER]), logger: Log.build("info", default: "info", io: log))
+      @handler.handle(incoming("/help"))
+      assert_empty log.string
+    end
+
     def test_myid_works_for_everyone
       @handler.handle(incoming("/myid", from: STRANGER))
       assert_equal "Your Telegram user id: 2", @api.last_text

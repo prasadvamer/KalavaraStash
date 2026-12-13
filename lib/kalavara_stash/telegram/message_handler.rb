@@ -3,6 +3,7 @@ require_relative "browser"
 require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
 require_relative "../links/link_extractor"
+require_relative "../log"
 require_relative "../notion/notion_store"
 require_relative "../revisits/revisit_actions"
 require_relative "scope"
@@ -114,13 +115,38 @@ module KalavaraStash
     def handle(update)
       case update
       when Telegram::Bot::Types::Message
-        report_errors(update.chat.id) { handle_message(update) } if update.from
+        return unless update.from
+
+        log_message(update)
+        report_errors(update.chat.id, "a message from #{who(update.from)}") { handle_message(update) }
       when Telegram::Bot::Types::CallbackQuery
-        report_errors(update.message.chat.id) { handle_button(update) } if update.message
+        return unless update.message
+
+        @logger.debug("← Button from #{who(update.from)}: #{Log.preview(update.data)}")
+        report_errors(update.message.chat.id, "a button from #{who(update.from)}") { handle_button(update) }
       end
     end
 
     private
+
+    # "PersonA (111)". Ids and first names are fine in the log, tokens and whole messages are not.
+    def who(user) = "#{user.first_name} (#{user.id})"
+
+    def log_message(message)
+      return unless @logger.debug?
+
+      text = message.text || message.caption
+      kind = if text.to_s.start_with?("/") then "command"
+             elsif message.text then "text"
+             elsif message.photo then "photo"
+             elsif message.video then "video"
+             else "message"
+             end
+      kind += " with caption" if message.caption
+      chat = message.chat.type == "private" ? "" : " in #{message.chat.type} chat #{message.chat.id}"
+      preview = text ? ": #{Log.preview(text)}" : ""
+      @logger.debug("← #{kind.capitalize} from #{who(message.from)}#{chat}#{preview}")
+    end
 
     def handle_message(message)
       chat_id = message.chat.id
@@ -131,7 +157,10 @@ module KalavaraStash
       return reply(chat_id, "Your Telegram user id: #{message.from.id}") if command == "/myid"
 
       # Everybody else stops here: no AI call, no Notion call.
-      return reply(chat_id, "Sorry, KalavaraStash is a private bot.") unless @users.allowed?(message.from.id)
+      unless @users.allowed?(message.from.id)
+        @logger.info("Refused #{who(message.from)}: not in ALLOWED_USER_IDS")
+        return reply(chat_id, "Sorry, KalavaraStash is a private bot.")
+      end
 
       @users.seen(message.from.id, message.from.first_name)
       # Only the very next message can be the word to search for.
@@ -148,16 +177,19 @@ module KalavaraStash
       handle_text(chat_id, message, text, search_options)
     end
 
-    def report_errors(chat_id)
+    # context: what we were doing, for the log ("a message from PersonA (111)")
+    def report_errors(chat_id, context)
       yield
     rescue Scope::Error => e
+      @logger.debug("Could not read the scope: #{e.message}")
       reply(chat_id, e.message)
     rescue NotionStore::Error => e
-      @logger.error(e.message)
+      @logger.error("Notion error while handling #{context}: #{e.message}")
       reply(chat_id, "Notion problem: #{e.message}")
     rescue StandardError => e
       # Log only the class and place: the message of some errors contains the bot token.
-      @logger.error("#{e.class} at #{e.backtrace&.first}")
+      @logger.error("#{e.class} while handling #{context}, at #{e.backtrace&.first}")
+      Log.our_lines(e).drop(1).each { |line| @logger.debug("    from #{line}") }
       reply(chat_id, "Something went wrong. Please try again.")
     end
 
@@ -184,6 +216,7 @@ module KalavaraStash
         items = @store.all
         @taxonomy.reload(Taxonomy.pairs(items))
         @users.learn(items)
+        @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} categories")
         reply(chat_id, "Reloaded: #{@taxonomy.size} categories.")
       else reply(chat_id, "I don't know that command. Try /help")
       end
@@ -212,6 +245,7 @@ module KalavaraStash
       found = LinkExtractor.extract(text, message.entities || message.caption_entities)
       note, due = split_note(found.note)
       if found.urls.any?
+        @logger.debug("Found #{found.urls.size} link(s)#{note.empty? ? '' : ", note #{Log.preview(note, 40)}"}#{", revisit #{due}" if due}")
         found.urls.each { |url| save_link(chat_id, message.from.id, url, note, due) }
         return
       end
@@ -221,7 +255,11 @@ module KalavaraStash
       return search(chat_id, found.note, search_options) if search_options && url.nil? && !found.note.empty?
 
       url ||= @pending[chat_id]
-      return reply(chat_id, "Send me a link to save. /help shows what I can do.") if url.nil? || found.note.empty?
+      if url.nil? || found.note.empty?
+        @logger.debug("No link in the message and no question waiting for an answer")
+        return reply(chat_id, "Send me a link to save. /help shows what I can do.")
+      end
+      @logger.debug("Note for the link I asked about: #{Log.preview(url, 80)}")
 
       @pending.delete(chat_id) if @pending[chat_id] == url
       save_link(chat_id, message.from.id, url, note, due)
@@ -240,20 +278,30 @@ module KalavaraStash
     def save_link(chat_id, user_id, url, note, due)
       due ||= @early_dates.delete([user_id, url])
       @api.send_chat_action(chat_id: chat_id, action: "typing")
+      start = Log.clock
       info = @metadata.fetch(url)
+      log_link_info(url, info, start)
       if info.empty? && note.empty?
         @early_dates[[user_id, url]] = due if due
+        @logger.debug("Nothing to categorise yet: asking for a note")
         return ask_for_note(chat_id, url)
       end
 
       result = classify(info, note)
       category, subcategory = existing_names(result[:category], result[:subcategory])
+      if [category, subcategory] != [result[:category], result[:subcategory]]
+        @logger.debug("Category: #{category} > #{subcategory} (the AI wrote #{result[:category]} > #{result[:subcategory]})")
+      end
+      start = Log.clock
       page_id = @store.save(title: result[:title], url: url, category: category, subcategory: subcategory,
                             platform: info.platform, summary: result[:summary], tags: result[:tags],
                             thumbnail: info.thumbnail, note: note,
                             saved_by: @users.name(user_id), saved_by_id: user_id)
+      @logger.info("Saved to Notion in #{Log.since(start)}: #{category} > #{subcategory}, " \
+                   "#{Log.preview(result[:title], 50)} (page #{page_id})")
       @taxonomy.add(category, subcategory)
       revisit = set_revisit_for_new_link(user_id, page_id, result[:title], due)
+      @logger.debug("Revisit: #{revisit}") if revisit
 
       lines = ["Saved: #{category} > #{subcategory}", result[:summary]]
       lines << "(Not sure about this one. You can change it in Notion.)" if result[:confidence] == "low"
@@ -271,11 +319,28 @@ module KalavaraStash
             reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: "A few words" })
     end
 
+    def log_link_info(url, info, start)
+      return unless @logger.debug?
+
+      return @logger.debug("Link info for #{Log.preview(url, 80)}: nothing found (#{Log.since(start)})") if info.empty?
+
+      details = { "title" => info.title, "author" => info.author, "description" => info.description }
+                .reject { |_name, value| value.to_s.empty? }
+                .map { |name, value| "#{name} #{Log.preview(value, 50)}" }
+      @logger.debug("Link info for #{Log.preview(url, 80)} (#{Log.since(start)}): #{info.platform}, #{details.join(', ')}")
+    end
+
     # When the AI has no answer we still save the link, so nothing gets lost.
     def classify(info, note)
-      @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai)
+      start = Log.clock
+      @logger.debug("Asking #{@categorizer.name} (#{@categorizer.model}), #{@taxonomy.size} known categories")
+      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai)
+      @logger.debug("AI answer in #{Log.since(start)}: #{result[:category]} > #{result[:subcategory]}, " \
+                    "confidence #{result[:confidence]}, title #{Log.preview(result[:title], 50)}, " \
+                    "tags #{Array(result[:tags]).first(5).join(', ')}")
+      result
     rescue Categorizer::Error => e
-      @logger.error(e.message)
+      @logger.error("AI failed after #{Log.since(start)}, saving to #{Taxonomy::UNSORTED}: #{e.message}")
       title = [info.title, info.description, note].find { |text| !text.to_s.empty? }
       { title: title[0, 100], category: Taxonomy::UNSORTED, subcategory: Taxonomy::TO_REVIEW,
         summary: "#{e.message} Saved without a category.", tags: [], confidence: "high" }
@@ -366,6 +431,7 @@ module KalavaraStash
       options = { reply_markup: reply_markup }.compact
       @api.edit_message_text(chat_id: chat_id, message_id: message_id, text: text,
                              link_preview_options: { is_disabled: true }, **options)
+      @logger.debug("→ Edited message #{message_id}: #{Log.preview(text)}")
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not edit a message (#{e.class})")
     end
@@ -460,6 +526,7 @@ module KalavaraStash
         options = { entities: (entities if number == 1), reply_markup: (reply_markup if number == parts.size) }.compact
         @api.send_message(chat_id: chat_id, text: part, link_preview_options: { is_disabled: true }, **options)
       end
+      @logger.debug("→ Reply to #{chat_id}#{" in #{parts.size} parts" if parts.size > 1}: #{Log.preview(text)}")
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not send a reply (#{e.class})")
     end

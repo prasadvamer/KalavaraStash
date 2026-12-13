@@ -10,6 +10,7 @@ require "logger"
 require "telegram/bot"
 require_relative "lib/kalavara_stash/categorizer/categorizer"
 require_relative "lib/kalavara_stash/features"
+require_relative "lib/kalavara_stash/log"
 require_relative "lib/kalavara_stash/telegram/message_handler"
 require_relative "lib/kalavara_stash/links/metadata"
 require_relative "lib/kalavara_stash/notion/notion_store"
@@ -42,7 +43,18 @@ rescue KalavaraStash::Features::Error => e
   abort e.message
 end
 
-logger = Logger.new($stdout, progname: "KalavaraStash")
+# Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
+webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")
+
+# On your own computer (long polling) the log shows every message; on a server only problems.
+begin
+  logger = KalavaraStash::Log.build(env("LOG_LEVEL"), default: webhook_url ? "info" : "debug")
+rescue KalavaraStash::Log::Error => e
+  abort "#{e.message} Change it in .env."
+end
+if logger.debug?
+  logger.info("Log level: debug, every message is shown (set LOG_LEVEL=info in .env for less)")
+end
 token = env("TELEGRAM_BOT_TOKEN")
 
 # A long-polling request stays open for 20 seconds, so allow a bit more than that.
@@ -102,9 +114,6 @@ if revisits
   KalavaraStash::RevisitScheduler.new(api: bot.api, store: store, revisits: revisits, users: users, logger: logger,
                                        test_revisits: features.test_revisit_button?).start
 end
-
-# Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
-webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")
 
 if webhook_url
   KalavaraStash::WebhookServer.new(
