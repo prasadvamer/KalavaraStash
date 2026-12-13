@@ -5,17 +5,39 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /
+    # The same settings as in .env.example, which explains them. Only WEBHOOK_URL is missing:
+    # the bot uses the address that Render provides.
     envVars:
       # "sync: false" means Render asks you for the value. Nothing secret is in git.
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: ALLOWED_USER_IDS
         sync: false
-      # To use another AI, change AI_PROVIDER and add its key (see .env.example).
+      # Needed while tailored_mode is on in config/features.yml: a name for each id.
+      - key: USER_NAMES
+        sync: false
+
+      # To use another AI, change AI_PROVIDER and fill in its key.
       - key: AI_PROVIDER
         value: openrouter
       - key: OPENROUTER_API_KEY
         sync: false
+      - key: OPENROUTER_MODEL
+        sync: false
+      # Only for AI_PROVIDER groq, gemini or claude
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_MODEL
+        value: claude-haiku-5-5
+
       - key: NOTION_TOKEN
         sync: false
       - key: NOTION_LINKS_DB_ID
@@ -24,4 +46,12 @@ services:
         sync: false
       - key: NOTION_BRAIN_DB_ID
         sync: false
-      # Optional: add USER_NAMES, TAVILY_API_KEY or YOUTUBE_API_KEY in the Render dashboard if you need them.
+
+      # Optional: web search and YouTube details
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+
+      - key: LOG_LEVEL
+        value: info
