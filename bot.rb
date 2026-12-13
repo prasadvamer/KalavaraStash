@@ -18,6 +18,7 @@ require_relative "lib/kalavara_stash/links/web_search"
 require_relative "lib/kalavara_stash/notion/notion_store"
 require_relative "lib/kalavara_stash/revisits/revisit_scheduler"
 require_relative "lib/kalavara_stash/revisits/revisit_store"
+require_relative "lib/kalavara_stash/status/last_error"
 require_relative "lib/kalavara_stash/categorizer/taxonomy"
 require_relative "lib/kalavara_stash/users"
 require_relative "lib/kalavara_stash/telegram/webhook_server"
@@ -58,6 +59,8 @@ if logger.debug?
   logger.info("Log level: debug, every message is shown (set LOG_LEVEL=info in .env for less)")
 end
 token = env("TELEGRAM_BOT_TOKEN")
+last_error = KalavaraStash::LastError.new(path: KalavaraStash::LastError::FILE, logger: logger) # for /ai
+categorizer.last_error = last_error
 
 # A long-polling request stays open for 20 seconds, so allow a bit more than that.
 Telegram::Bot.configure { |config| config.connection_timeout = 30 }
@@ -74,7 +77,7 @@ logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owne
 
 begin
   store = KalavaraStash::NotionStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_LINKS_DB_ID"),
-                                         owner_id: users.owner_id)
+                                         owner_id: users.owner_id, last_error: last_error)
   store.connect
   items = store.all
   taxonomy = KalavaraStash::Taxonomy.from_items(items)
@@ -88,7 +91,7 @@ logger.info("Connected to Notion: #{taxonomy.size} categories")
 if env("NOTION_REVISITS_DB_ID")
   begin
     revisits = KalavaraStash::RevisitStore.new(token: env("NOTION_TOKEN"), links_id: store.data_source_id,
-                                                 database_id: env("NOTION_REVISITS_DB_ID"))
+                                                 database_id: env("NOTION_REVISITS_DB_ID"), last_error: last_error)
     revisits.connect
   rescue KalavaraStash::RevisitStore::Error => e
     abort "Could not open the Notion database for revisits. #{e.message}"
@@ -100,7 +103,7 @@ logger.info("Revisits: #{revisits ? 'on' : 'off (NOTION_REVISITS_DB_ID is empty)
 if env("NOTION_BRAIN_DB_ID")
   begin
     brain_store = KalavaraStash::BrainStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_BRAIN_DB_ID"),
-                                                other_ids: [store, revisits].compact.map(&:data_source_id))
+                                                other_ids: [store, revisits].compact.map(&:data_source_id), last_error: last_error)
     brain_store.connect
     brain = KalavaraStash::Brain.new(store: brain_store, taxonomy: taxonomy)
     brain.reload
@@ -113,7 +116,7 @@ logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (conf
 logger.info("AI: #{categorizer.name} (#{categorizer.model})")
 
 if features.web_search? && env("TAVILY_API_KEY")
-  web_search = KalavaraStash::WebSearch.new(api_key: env("TAVILY_API_KEY"), logger: logger)
+  web_search = KalavaraStash::WebSearch.new(api_key: env("TAVILY_API_KEY"), logger: logger, last_error: last_error)
 end
 logger.info("Web search: #{if web_search then 'on'
                            elsif features.web_search? then 'off (TAVILY_API_KEY is empty)'
@@ -131,6 +134,7 @@ handler = KalavaraStash::MessageHandler.new(
   revisits: revisits,
   brain: brain,
   web_search: web_search,
+  last_error: last_error,
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 

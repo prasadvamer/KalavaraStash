@@ -1,5 +1,6 @@
 require_relative "../test_helper"
 require_relative "../../lib/kalavara_stash/notion/notion_store"
+require_relative "../../lib/kalavara_stash/status/last_error"
 
 module KalavaraStash
   class NotionStoreTest < Minitest::Test
@@ -36,6 +37,30 @@ module KalavaraStash
         "Saved by" => { "select" => saved_by && { "name" => saved_by } },
         "Saved by ID" => { "rich_text" => id ? [{ "plain_text" => id }] : [] }
       } }
+    end
+
+    def test_live_status_counts_only_some_pages
+      rows = { "results" => [{}] * 100, "has_more" => true, "next_cursor" => "c" }
+      name = { "title" => [{ "plain_text" => "Links" }] }
+      @store.answers = [name, rows, { "results" => [{}] * 32, "has_more" => false }]
+      assert_equal({ name: "Links", count: 132, more: false }, @store.live_status)
+      assert_equal "c", last_body[:start_cursor]
+
+      @store.answers = [name, rows, rows]
+      assert_equal({ name: "Links", count: 200, more: true }, @store.live_status(max_pages: 2))
+      assert_empty @store.answers
+    end
+
+    def test_remembers_the_last_error
+      last_error = LastError.new
+      store = NotionStore.new(token: "t", database_id: "d", last_error: last_error)
+      problem = NotionDatabase::NotFound.new("gone")
+      store.define_singleton_method(:send_request) { |*| raise problem }
+      assert_nil store.find("x")
+      assert_nil last_error.entry # a deleted page is not a problem
+      problem = NotionDatabase::Error.new("Notion error 500: busy")
+      assert_raises(NotionDatabase::Error) { store.trash("x") }
+      assert_equal ["Notion", "error 500: busy"], last_error.entry.to_a.last(2)
     end
 
     def test_everyone_has_no_user_filter

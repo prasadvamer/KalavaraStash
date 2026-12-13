@@ -2,6 +2,7 @@ require "webrick"
 require_relative "../test_helper"
 require_relative "../../lib/kalavara_stash/categorizer/categorizer"
 require_relative "../../lib/kalavara_stash/links/metadata"
+require_relative "../../lib/kalavara_stash/status/last_error"
 
 module KalavaraStash
   class CategorizerTest < Minitest::Test
@@ -148,6 +149,18 @@ module KalavaraStash
       provider = open_router
       stub_http(provider, [200, { "error" => { "code" => 429, "message" => "limit" } }])
       assert_raises(Categorizer::RateLimited) { categorize(provider) }
+    end
+
+    def test_remembers_the_last_error
+      provider = open_router
+      provider.last_error = last_error = LastError.new
+      stub_http(provider, [200, openai_answer(ANSWER.to_json)], [429, {}], [500, {}])
+      categorize(provider)
+      assert_nil last_error.entry
+      assert_raises(Categorizer::RateLimited) { categorize(provider) }
+      assert_equal ["OpenRouter", "The free limit (or rate limit) is reached"], last_error.entry.to_a.last(2)
+      assert_raises(Categorizer::Error) { provider.rewrite_guide(branch: "Recipes", guide: "", link: {}, categories: "") }
+      assert_equal "error 500", last_error.entry.message
     end
 
     def test_more_thinking

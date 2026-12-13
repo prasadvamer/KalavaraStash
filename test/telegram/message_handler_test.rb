@@ -320,9 +320,13 @@ module KalavaraStash
       assert_equal [PLAIN_ID], @store.trashed
     end
 
-    def test_ai_command
-      @handler.handle(incoming("/ai"))
-      assert_equal "AI: Fake (test-model)", @api.last_text
+    def test_ai_command_is_for_every_allowed_user
+      [OWNER, FRIEND].each do |user|
+        @handler.handle(incoming("/ai", from: user))
+        assert_includes @api.last_text, "Status, checked just now"
+      end
+      @handler.handle(incoming("/ai", from: STRANGER))
+      assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
     end
 
     def item(title, user_id)

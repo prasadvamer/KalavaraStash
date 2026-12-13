@@ -101,7 +101,7 @@ Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys
 | `gemini` | Free tier | Shown in AI Studio | [aistudio.google.com](https://aistudio.google.com/) -> Get API key |
 | `claude` | Paid credits | Depends on your account | [platform.claude.com](https://platform.claude.com/) -> API keys |
 
-After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active. Without `AI_PROVIDER` the bot uses Claude.
+After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active and if its key works. Without `AI_PROVIDER` the bot uses Claude.
 
 - **Privacy:** the bot sends the link, its title, caption or page text, the texts you save, your note, your category names and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
 - **Models:** each provider has a model setting, for example `GROQ_MODEL`. The default `openrouter/free` picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time.
@@ -163,7 +163,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
-| `/ai` | Shows which AI and model sort your links |
+| `/ai` | Shows if the AI, the web search and Notion work right now, and how much is used, see [Status](#status) |
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
@@ -176,6 +176,15 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `@Name` | Only the links of one person | `/recent @Person A`, `/search pasta @Person A` |
 
 Capital letters do not matter. These words are never part of the search, so `/search mine` does not search for "mine". Use the **🔍 Search** button for that.
+
+### Status
+
+`/ai` works for everyone who may use the bot. The bot asks each service at that moment, which uses no AI request and no web search. You see:
+
+- **AI:** the provider and the model. For OpenRouter also the free requests used today and the money spent, both from OpenRouter itself. The free requests start again at 00:00 UTC (9:00 in Japan).
+- **Web search:** on when the Tavily key works, with the credits used this month and the monthly limit. Otherwise off, and the log says why.
+- **Notion:** the name of the database and the number of items. It stops counting at 300.
+- **Last error:** the most recent problem with the AI, the web search or Notion, in Japan time. It is in `data/last_error.json`, which is not in git, so it is still there after a restart. On Render it is lost with a restart.
 
 ### Deleting links
 

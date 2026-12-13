@@ -12,6 +12,8 @@ require_relative "../notion/notion_store"
 require_relative "../revisits/revisit_actions"
 require_relative "scope"
 require_relative "sort_actions"
+require_relative "../status/last_error"
+require_relative "../status/status"
 require_relative "../categorizer/taxonomy"
 require_relative "../users"
 
@@ -56,7 +58,7 @@ module KalavaraStash
       🙋 /who - who uses this bot
       🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
       🔄 /refresh - reload categories after you edit Notion
-      🤖 /ai - which AI sorts your links
+      🤖 /ai - do the AI, web search and Notion work, and how much is used
       🆔 /myid - your Telegram user id
       ❓ /help - this message
 
@@ -87,7 +89,7 @@ module KalavaraStash
       "watched" => "✅ Links marked as done",
       "delete" => "🗑 Delete the link you reply to",
       "who" => "🙋 Who uses this bot",
-      "ai" => "🤖 Which AI sorts your links",
+      "ai" => "🤖 Status of the AI and services",
       "reclassify" => "🔁 Sort saved links again",
       "refresh" => "🔄 Reload after editing Notion",
       "myid" => "🆔 Your Telegram user id",
@@ -106,12 +108,14 @@ module KalavaraStash
     # revisits: a RevisitStore, or nil when revisits are not set up.
     # brain: a Brain, or nil when it is not set up.
     # web_search: a WebSearch, or nil when it is turned off or has no key.
+    # last_error: the LastError that /ai shows. The AI, the web search and Notion write it.
     # background: runs a block in another thread. The tests run it at once.
     # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
-                   brain: nil, web_search: nil, background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
+                   brain: nil, web_search: nil, last_error: LastError.new,
+                   background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
       @store = store
       @taxonomy = taxonomy
@@ -124,6 +128,8 @@ module KalavaraStash
       @clock = clock
       @brain = brain
       @web_search = web_search
+      @status = Status.new(categorizer: categorizer, store: store, web_search: web_search, last_error: last_error,
+                           logger: logger, clock: clock)
       @background = background
       @pause = pause
       @sorting = false # true while saved links are sorted again
@@ -242,7 +248,9 @@ module KalavaraStash
       case command
       when "/start" then reply(chat_id, "#{greeting(user_id)}#{help(user_id)}")
       when "/help" then reply(chat_id, help(user_id))
-      when "/ai" then reply(chat_id, "AI: #{@categorizer.name} (#{@categorizer.model})")
+      when "/ai"
+        @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
+        reply(chat_id, @status.text)
       when "/who"
         names = @users.allowed_names
         heading = @users.tailored? ? "This bot is just for you #{@users.two? ? 'two' : names.size}:" : "Who uses this bot:"

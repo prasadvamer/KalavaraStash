@@ -10,6 +10,10 @@ module KalavaraStash
 
       private
 
+      def status_request
+        ["https://generativelanguage.googleapis.com/v1beta/models/#{model}", { "x-goog-api-key" => @api_key }]
+      end
+
       def ask(prompt, instructions, schema)
         status, data = post_json(format(URL, model), { "x-goog-api-key" => @api_key }, request_body(prompt, instructions, schema))
         raise api_error(status, error_details(data)) unless status == 200

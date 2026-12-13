@@ -12,14 +12,17 @@ module KalavaraStash
     class Error < StandardError; end
     class NotFound < Error; end
 
+    SERVICE = "Notion".freeze
     API_URL = "https://api.notion.com/v1".freeze
     API_VERSION = "2026-12-01".freeze
 
     attr_reader :data_source_id
 
     # setting: the name of the variable with the database id, for error messages.
-    def initialize(token:, database_id:, setting:, api_url: API_URL)
+    # last_error: a LastError, or nil
+    def initialize(token:, database_id:, setting:, api_url: API_URL, last_error: nil)
       @token = token
+      @last_error = last_error
       @setting = setting
       @api_url = api_url
       # Accept the plain id or the full link of the database.
@@ -43,6 +46,22 @@ module KalavaraStash
     # Moves the page to the Trash of Notion, where it can be restored for 30 days.
     def trash(page_id)
       request(:patch, "/pages/#{page_id}", in_trash: true)
+    end
+
+    # The name of the database and the number of rows, for /ai. It counts at most max_pages
+    # times 100 rows, because Notion has no faster way. more: true when there are more.
+    def live_status(max_pages: 3)
+      name = (request(:get, "/databases/#{@database_id}")["title"] || []).map { |part| part["plain_text"] }.join
+      count = 0
+      cursor = nil
+      max_pages.times do
+        body = { page_size: 100, start_cursor: cursor }.compact
+        result = request(:post, "/data_sources/#{@data_source_id}/query?filter_properties=Name", body)
+        count += result["results"].size
+        cursor = result["has_more"] ? result["next_cursor"] : nil
+        break unless cursor
+      end
+      { name: name, count: count, more: !cursor.nil? }
     end
 
     private
@@ -119,6 +138,15 @@ module KalavaraStash
     # --- HTTP ---
 
     def request(method, path, body = nil)
+      send_request(method, path, body)
+    rescue NotFound # often only a deleted page
+      raise
+    rescue Error => e
+      @last_error&.record(SERVICE, e.message)
+      raise
+    end
+
+    def send_request(method, path, body)
       uri = URI("#{@api_url}#{path}")
       req = Net::HTTP.const_get(method.capitalize).new(uri)
       req["Authorization"] = "Bearer #{@token}"

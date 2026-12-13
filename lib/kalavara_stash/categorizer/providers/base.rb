@@ -160,6 +160,7 @@ module KalavaraStash
       MAX_TOKENS = 12_000 # includes the AI's thinking, so leave a lot of room
 
       attr_reader :model
+      attr_writer :last_error # a LastError, or nil
 
       def initialize(api_key:, model:)
         @api_key = api_key
@@ -178,9 +179,9 @@ module KalavaraStash
       # findings: what that search found, { query: "...", results: [{ title:, content: }] }
       def categorize(info, note:, categories:, brain: "", correction: nil, lookup: false, findings: nil)
         prompt = build_prompt(info, note, categories, brain, correction, findings)
-        return check(ask(prompt, INSTRUCTIONS, SCHEMA)) unless lookup
+        return record_error { check(ask(prompt, INSTRUCTIONS, SCHEMA)) } unless lookup
 
-        answer = check(ask(prompt, INSTRUCTIONS + LOOKUP_INSTRUCTIONS, LOOKUP_SCHEMA))
+        answer = record_error { check(ask(prompt, INSTRUCTIONS + LOOKUP_INSTRUCTIONS, LOOKUP_SCHEMA)) }
         answer[:search_query] = text_or_nil(answer[:search_query])
         answer
       end
@@ -188,7 +189,7 @@ module KalavaraStash
       # Asks for a new version of a branch's guide, after a link was saved in it.
       # Returns a Hash with the fields of GUIDE_SCHEMA.
       def rewrite_guide(branch:, guide:, link:, categories:, brain: "")
-        check_guide(ask(<<~TEXT, GUIDE_INSTRUCTIONS, GUIDE_SCHEMA))
+        prompt = <<~TEXT
           The tree of categories, with the number of links directly at each place:
           #{categories}
 
@@ -201,9 +202,33 @@ module KalavaraStash
           The new link:
           #{JSON.pretty_generate(link)}
         TEXT
+        record_error { check_guide(ask(prompt, GUIDE_INSTRUCTIONS, GUIDE_SCHEMA)) }
+      end
+
+      # Asks the provider if the key and the model work. This is free and uses no AI request.
+      # http: see StatusHttp. Returns the provider's answer, or raises an Error.
+      def live_status(http)
+        status, data = http.get(*status_request)
+        return data if status == 200
+        raise Error, "#{name} does not know the model #{model}." if status == 404
+
+        raise api_error(status)
       end
 
       private
+
+      # Remembers a problem for /ai.
+      def record_error
+        yield
+      rescue Error => e
+        @last_error&.record(name, e.message)
+        raise
+      end
+
+      # [address, headers] of a free request. Each provider has its own.
+      def status_request
+        raise NotImplementedError
+      end
 
       # Sends the prompt and returns the AI's answer as text. Each provider has its own.
       def ask(_prompt, _instructions, _schema)

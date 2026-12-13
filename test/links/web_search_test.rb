@@ -1,12 +1,13 @@
 require_relative "../test_helper"
 require "stringio"
 require_relative "../../lib/kalavara_stash/links/web_search"
+require_relative "../../lib/kalavara_stash/status/last_error"
 
 module KalavaraStash
   class WebSearchTest < Minitest::Test
     def setup
       @log = StringIO.new
-      @search = WebSearch.new(api_key: "secret", logger: Logger.new(@log))
+      @search = WebSearch.new(api_key: "secret", logger: Logger.new(@log), last_error: @last_error = LastError.new)
     end
 
     # Replaces the network. answer: [status, data], or an error
@@ -26,6 +27,15 @@ module KalavaraStash
       assert_equal ["Aaram"], results.map { |result| result[:title] }
       assert_equal WebSearch::RESULT_LIMIT, results.first[:content].size
       assert_equal ["basic", WebSearch::QUERY_LIMIT], [requests.first[:search_depth], requests.first[:query].size]
+    end
+
+    def test_remembers_the_last_error
+      { [200, { "results" => [] }] => nil, [432, nil] => "the limit is reached (432)",
+        SocketError => "no answer (SocketError)" }.each do |answer, message|
+        stub(answer)
+        @search.search("Aaram")
+        message ? assert_equal(message, @last_error.entry.message) : assert_nil(@last_error.entry)
+      end
     end
 
     def test_problems_give_no_results

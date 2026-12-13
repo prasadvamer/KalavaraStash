@@ -67,6 +67,8 @@ module KalavaraStash
 
       def url = "https://api.groq.com/openai/v1/chat/completions"
 
+      def status_request = ["https://api.groq.com/openai/v1/models/#{model}", headers]
+
       # The free plan allows 8,000 tokens a minute, and this number counts as used.
       def max_tokens = 4000
 
@@ -75,9 +77,17 @@ module KalavaraStash
 
     # openrouter.ai: one key for many models. Free models end with ":free".
     class OpenRouter < OpenAICompatible
+      # The answer is about the key: the money spent and the free requests of today.
+      def live_status(http)
+        data = super["data"]
+        data.is_a?(Hash) ? data : {}
+      end
+
       private
 
       def url = "https://openrouter.ai/api/v1/chat/completions"
+
+      def status_request = ["https://openrouter.ai/api/v1/key", headers]
 
       def headers = super.merge("X-OpenRouter-Title" => "KalavaraStash")
 

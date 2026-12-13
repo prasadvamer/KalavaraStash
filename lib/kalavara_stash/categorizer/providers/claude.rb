@@ -12,6 +12,10 @@ module KalavaraStash
 
       private
 
+      def status_request
+        ["https://api.anthropic.com/v1/models/#{model}", { "x-api-key" => @api_key, "anthropic-version" => "2023-06-01" }]
+      end
+
       def ask(prompt, instructions, schema)
         message = @client.messages.create(
           model: model,
