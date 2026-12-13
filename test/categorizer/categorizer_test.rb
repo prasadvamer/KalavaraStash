@@ -5,9 +5,10 @@ require_relative "../../lib/kalavara_stash/links/metadata"
 
 module KalavaraStash
   class CategorizerTest < Minitest::Test
-    ANSWER = { title: "Soft Appam", category: "Recipes", subcategory: "Breakfasts", is_new_category: false,
-               is_new_subcategory: true, summary: "How to make appam.", tags: %w[appam kerala],
-               confidence: "high" }.freeze
+    ANSWER = { title: "Soft Appam", path: ["Recipes", "Breakfasts"], subject: "Appam", topics: ["Rice"],
+               year: nil, place: ["Kerala"], action: "Try", key_facts: ["Time: 1 hour"],
+               summary: "How to make appam.", tags: %w[appam kerala], confidence: "high" }.freeze
+    GUIDE = { guide: "Dishes to cook.", change_from: "Cooking", change_to: "Recipes", split_branch: "null", split_into: nil, reason: "Same topic." }.freeze
     INFO = Metadata::Info.new(url: "https://example.com", platform: "Web", title: "Appam")
 
     # Replaces the network: remembers the requests and gives prepared answers.
@@ -21,7 +22,7 @@ module KalavaraStash
     end
 
     def categorize(provider)
-      provider.categorize(INFO, note: "sunday", categories: { "Recipes" => ["Soups"] })
+      provider.categorize(INFO, note: "sunday", categories: "Recipes\n  Soups (1)")
     end
 
     def openai_answer(text, finish_reason: "stop")
@@ -74,7 +75,7 @@ module KalavaraStash
     def test_gemini
       provider = gemini
       requests = stub_http(provider, [200, gemini_answer(ANSWER.to_json)])
-      assert_equal "Breakfasts", categorize(provider)[:subcategory]
+      assert_equal "Breakfasts", categorize(provider)[:path].last
 
       request = requests.first
       assert request[:url].end_with?("/models/gemini-3.8-flash:generateContent")
@@ -101,7 +102,7 @@ module KalavaraStash
     def test_groq
       provider = groq
       requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
-      assert_equal "Recipes", categorize(provider)[:category]
+      assert_equal "Recipes", categorize(provider)[:path].first
 
       request = requests.first
       assert_equal "https://api.groq.com/openai/v1/chat/completions", request[:url]
@@ -121,7 +122,7 @@ module KalavaraStash
     def test_open_router
       provider = open_router
       requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
-      assert_equal "Recipes", categorize(provider)[:category]
+      assert_equal "Recipes", categorize(provider)[:path].first
       assert_equal "https://openrouter.ai/api/v1/chat/completions", requests.first[:url]
       assert_equal "KalavaraStash", requests.first[:headers]["X-OpenRouter-Title"]
     end
@@ -130,7 +131,7 @@ module KalavaraStash
       provider = open_router
       requests = stub_http(provider, [400, { "error" => { "message" => "no json_schema" } }],
                            [200, openai_answer("Sure!\n```json\n#{ANSWER.to_json}\n```")])
-      assert_equal "Recipes", categorize(provider)[:category]
+      assert_equal "Recipes", categorize(provider)[:path].first
       assert_equal 2, requests.size
       refute requests.last[:body].key?(:response_format)
       assert_includes requests.last[:body][:messages][0][:content], "JSON schema"
@@ -147,6 +148,70 @@ module KalavaraStash
       provider = open_router
       stub_http(provider, [200, { "error" => { "code" => 429, "message" => "limit" } }])
       assert_raises(Categorizer::RateLimited) { categorize(provider) }
+    end
+
+    def test_more_thinking
+      { groq => [:reasoning_effort, "high"], open_router => [:reasoning, { effort: "high" }] }.each do |provider, (option, value)|
+        requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
+        categorize(provider)
+        assert_equal value, requests.first[:body][option]
+      end
+    end
+
+    # --- The answer ---
+
+    def test_strict_schemas_need_every_field
+      [Categorizer::Base::SCHEMA, Categorizer::Base::GUIDE_SCHEMA].each do |schema|
+        assert_equal schema[:properties].keys.map(&:to_s).sort, schema[:required].sort
+      end
+    end
+
+    def answer_for(**changes)
+      provider = groq
+      stub_http(provider, [200, openai_answer(ANSWER.merge(changes).to_json)])
+      categorize(provider)
+    end
+
+    def test_details_of_the_answer
+      answer = answer_for
+      assert_equal [%w[Recipes Breakfasts], "Appam", ["Rice"], nil, ["Kerala"], "Try", ["Time: 1 hour"]],
+                   answer.values_at(:path, :subject, :topics, :year, :place, :action, :key_facts)
+    end
+
+    def test_paths
+      { ["Technology > AI", "Agents"] => %w[Technology AI Agents], %w[A B C D E] => %w[A B C D], ["Movies", "", nil] => %w[Movies] }
+        .each { |path, expected| assert_equal expected, answer_for(path: path)[:path] }
+      [[], nil, [">"]].each { |path| assert_raises(Categorizer::Error) { answer_for(path: path) } }
+    end
+
+    def test_untidy_details_do_not_lose_the_answer
+      answer = answer_for(subject: "null", topics: nil, year: "2025", place: "Japan", action: "watch", key_facts: ["", 3, "A: b"])
+      assert_equal [nil, [], 2025, ["Japan"], "Watch", ["A: b"]],
+                   answer.values_at(:subject, :topics, :year, :place, :action, :key_facts)
+      assert_equal [nil, nil], answer_for(year: "soon", action: "Eat").values_at(:year, :action)
+    end
+
+    def test_prompt_with_what_we_learned_and_a_correction
+      provider = groq
+      requests = stub_http(provider, [200, openai_answer(ANSWER.to_json)])
+      provider.categorize(INFO, note: "", categories: "", brain: "RULES HERE",
+                                correction: { text: "it is a movie", saved_as: { title: "Old title" } })
+      prompt = requests.first[:body][:messages][1][:content]
+      assert_operator prompt.index("RULES HERE"), :<, prompt.index("Old title")
+      assert_operator prompt.index("Old title"), :<, prompt.index("it is a movie")
+    end
+
+    def test_rewrite_guide
+      provider = groq
+      requests = stub_http(provider, [200, openai_answer(GUIDE.merge(guide: "x" * 5000).to_json)], [200, openai_answer("{}")])
+      ask = -> { provider.rewrite_guide(branch: "Recipes", guide: "Old guide", link: { title: "Appam" }, categories: "Recipes (1)") }
+      answer = ask.call
+      assert_equal Categorizer::Base::GUIDE_LIMIT, answer[:guide].size
+      assert_equal ["Cooking", nil, []], answer.values_at(:change_from, :split_branch, :split_into)
+      body = requests.first[:body]
+      assert_equal Categorizer::Base::GUIDE_SCHEMA, body[:response_format][:json_schema][:schema]
+      assert_includes body[:messages][1][:content], "Old guide"
+      assert_raises(Categorizer::Error, &ask)
     end
 
     def test_bad_answers
@@ -186,7 +251,7 @@ module KalavaraStash
 
     def test_claude
       answer, request = ask_claude
-      assert_equal "Recipes", answer[:category]
+      assert_equal "Recipes", answer[:path].first
       assert_equal "claude-haiku-5-5", request["model"]
       assert_equal "low", request["output_config"]["effort"]
       assert_equal "json_schema", request["output_config"]["format"]["type"]

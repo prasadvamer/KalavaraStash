@@ -61,6 +61,7 @@ Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്�
 4. Database-ന്റെ മുകളിൽ വലതുവശത്തുള്ള `...` menu തുറന്ന് Connections-ൽ നിങ്ങളുടെ integration ചേർക്കുക. **ഇത് മറന്നാൽ bot-ന് database കാണാൻ കഴിയില്ല.**
 5. Database-ന്റെ link copy ചെയ്യുക. ഇതാണ് `NOTION_LINKS_DB_ID`. മുഴുവൻ link-ഉം അങ്ങനെ തന്നെ കൊടുക്കാം.
 6. **Revisits വേണമെങ്കിൽ:** `Revisits` എന്ന പേരിൽ മറ്റൊരു പുതിയ, ഒഴിഞ്ഞ full-page database കൂടി ഉണ്ടാക്കുക. ആദ്യത്തെ column-ന്റെ പേര് `Name` തന്നെ. ഇതിലും Connections-ൽ integration ചേർത്ത് link copy ചെയ്യുക. ഇതാണ് `NOTION_REVISITS_DB_ID`. ബാക്കി columns bot തനിയെ ചേർക്കും.
+7. **Bot പഠിക്കണമെങ്കിൽ:** ഇതുപോലെ `Stash Brain` എന്ന പേരിൽ ഒരു database കൂടി ഉണ്ടാക്കി integration ചേർത്ത് link copy ചെയ്യുക. ഇതാണ് `NOTION_BRAIN_DB_ID`.
 
 ## 4. `.env` file പൂരിപ്പിക്കുക
 
@@ -170,6 +171,8 @@ Commands അയച്ചാലും buttons അമർത്തുമ്പോ�
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
 - `/who`: ഈ bot ഉപയോഗിക്കുന്നവരുടെ പേരുകൾ
 - `/ai`: ഇപ്പോൾ ഉപയോഗിക്കുന്ന AI-യും model-ഉം
+- `/categories AI Agents`: കൂടുതൽ ഉള്ളിലുള്ള category-യും ഇങ്ങനെ നേരിട്ട് തുറക്കാം (4 levels വരെ)
+- `/reclassify`: save ചെയ്ത links AI വീണ്ടും തരംതിരിക്കും. തുടങ്ങുന്നതിനു മുമ്പ് bot ചോദിക്കും. ഒരു category മാത്രം മതിയെങ്കിൽ `/reclassify Technology`
 - `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
 
 `/categories`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. താഴെയുള്ള വാക്കുകൾ ആ ഒരു page-ന് മാത്രമേ ബാധകമാകൂ. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.

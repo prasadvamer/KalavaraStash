@@ -8,6 +8,7 @@ $stdout.sync = true # show log lines immediately
 
 require "logger"
 require "telegram/bot"
+require_relative "lib/kalavara_stash/brain/brain"
 require_relative "lib/kalavara_stash/categorizer/categorizer"
 require_relative "lib/kalavara_stash/features"
 require_relative "lib/kalavara_stash/log"
@@ -93,6 +94,20 @@ if env("NOTION_REVISITS_DB_ID")
   end
 end
 logger.info("Revisits: #{revisits ? 'on' : 'off (NOTION_REVISITS_DB_ID is empty)'}")
+
+# The Brain is optional too: without its database the bot does not learn.
+if env("NOTION_BRAIN_DB_ID")
+  begin
+    brain_store = KalavaraStash::BrainStore.new(token: env("NOTION_TOKEN"), database_id: env("NOTION_BRAIN_DB_ID"),
+                                                other_ids: [store, revisits].compact.map(&:data_source_id))
+    brain_store.connect
+    brain = KalavaraStash::Brain.new(store: brain_store, taxonomy: taxonomy)
+    brain.reload
+  rescue KalavaraStash::BrainStore::Error => e
+    abort "Could not open the Notion database for the Brain. #{e.message}"
+  end
+end
+logger.info("Brain: #{brain ? "#{brain.guides.size} guides, #{brain.rules.size} rules" : 'off (NOTION_BRAIN_DB_ID is empty)'}")
 logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
 logger.info("AI: #{categorizer.name} (#{categorizer.model})")
 
@@ -105,6 +120,7 @@ handler = KalavaraStash::MessageHandler.new(
   users: users,
   logger: logger,
   revisits: revisits,
+  brain: brain,
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 

@@ -49,7 +49,8 @@ module KalavaraStash
       def trash(page_id) = @trashed << page_id
       def all(user_id: nil) = answer(:all, user_id)
       def latest(user_id: nil, **) = answer(:latest, user_id)
-      def in_category(*names, user_id: nil, **) = answer(:in_category, *names.compact, user_id)
+      def in_branch(path, user_id: nil, **) = answer(:in_branch, *path, user_id)
+      def all_in(path) = answer(:all_in, *path)
       def search(word, user_id: nil, **) = answer(:search, word, user_id)
 
       private
@@ -68,11 +69,11 @@ module KalavaraStash
       def name = "Fake"
       def model = "test-model"
 
-      def categorize(_info, note:, categories:)
+      def categorize(_info, note:, categories:, **)
         @calls << { note: note, categories: categories }
         raise error if error
 
-        { title: "Appam", category: "recipes", subcategory: "Break, Fast", summary: "How to make appam.",
+        { title: "Appam", path: ["recipes", "Break, Fast"], summary: "How to make appam.",
           tags: %w[appam], confidence: "high" }
       end
     end
@@ -138,11 +139,10 @@ module KalavaraStash
     def test_saves_a_link_and_reuses_the_existing_category
       @handler.handle(incoming("https://example.com/a breakfast idea"))
       saved = @store.saved.first
-      assert_equal "Recipes", saved[:category] # the AI answered "recipes"
-      assert_equal "Break Fast", saved[:subcategory] # Notion allows no commas
+      assert_equal ["Recipes", "Break Fast"], saved[:path] # the AI answered "recipes", and Notion allows no commas
       assert_equal "breakfast idea", saved[:note]
       assert_equal "Saved: Recipes > Break Fast\nHow to make appam.", @api.last_text
-      assert_equal({ "Recipes" => ["Desserts"] }, @categorizer.calls.first[:categories])
+      assert_equal "Recipes\n  Desserts (1)", @categorizer.calls.first[:categories]
     end
 
     def test_asks_when_nothing_is_known_and_uses_the_next_message
@@ -165,14 +165,14 @@ module KalavaraStash
     def test_link_is_saved_even_when_the_ai_fails
       @categorizer.error = Categorizer::Error.new("No answer.")
       @handler.handle(incoming("https://example.com/a"))
-      assert_equal "Unsorted", @store.saved.first[:category]
+      assert_equal "Unsorted", @store.saved.first[:path].first
       assert_equal "Understanding Ruby Blocks", @store.saved.first[:title]
     end
 
     def test_user_hears_about_the_free_limit
       @categorizer.error = Categorizer::RateLimited.new("The free limit of Groq is reached.")
       @handler.handle(incoming("https://example.com/a"))
-      assert_equal "Unsorted", @store.saved.first[:category]
+      assert_equal "Unsorted", @store.saved.first[:path].first
       assert_includes @api.last_text, "free limit of Groq"
     end
 
@@ -182,7 +182,7 @@ module KalavaraStash
     end
 
     def item(title, user_id)
-      NotionStore::Item.new(id: PAGE_ID, title: title, url: "https://example.com", category: "Recipes", subcategory: "Desserts",
+      NotionStore::Item.new(id: PAGE_ID, title: title, url: "https://example.com", path: ["Recipes", "Desserts"],
                             saved_by_id: user_id)
     end
 
@@ -196,7 +196,7 @@ module KalavaraStash
       @handler.handle(incoming("/help", from: FRIEND)) # the bot learns the name "Test"
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
       @handler.handle(incoming("/categories recipes desserts"))
-      assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
+      assert_equal [:in_branch, "Recipes", "Desserts", nil], @store.calls.last
       assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\n")
       assert_includes @api.last_text, "2️⃣ Halwa — Test\n"
     end
@@ -204,7 +204,7 @@ module KalavaraStash
     def test_scopes_reach_the_store
       { "/recent mine" => [:latest, FRIEND],
         "/recent" => [:latest, nil],
-        "/categories Recipes desserts @persona" => [:in_category, "Recipes", "Desserts", OWNER],
+        "/categories Recipes desserts @persona" => [:in_branch, "Recipes", "Desserts", OWNER],
         "/search @PersonA rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
         @handler.handle(incoming(text, from: FRIEND))
         assert_equal call, @store.calls.last, text
@@ -255,7 +255,7 @@ module KalavaraStash
 
     def test_delete_button_asks_and_yes_deletes
       @handler.handle(incoming("https://example.com/a"))
-      assert_equal ["ask:#{PLAIN_ID}"], button_data(@api.sent.last)
+      assert_equal ["fix:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
 
       @store.items = [item("Appam", OWNER)]
       press("ask:#{PLAIN_ID}")
@@ -433,7 +433,7 @@ module KalavaraStash
       press(button_data(@api.sent.last).first)
       data = button_data(@api.edited.last)
       press(data[1])
-      assert_equal [:in_category, "Recipes", "Desserts", nil], @store.calls.last
+      assert_equal [:in_branch, "Recipes", "Desserts", nil], @store.calls.last
       assert_includes @api.edited.last[:text], "1️⃣ Payasam — PersonA"
       assert_equal 1, @api.sent.size
     end
@@ -508,7 +508,7 @@ module KalavaraStash
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help myid recent refresh revisits search start who], names.sort
+      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start who], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")
@@ -714,7 +714,7 @@ module KalavaraStash
       [DeleteButtons.for_saved(PAGE_ID), DeleteButtons.confirm(PAGE_ID)].each do |markup|
         button_data({ reply_markup: markup }).each do |data|
           assert_operator data.bytesize, :<=, 64
-          assert_equal PLAIN_ID, DeleteButtons.parse(data).last
+          assert_equal PLAIN_ID, FixButton.parse(data) || DeleteButtons.parse(data).last
         end
       end
       ["", nil, "yes:", "yes:#{PLAIN_ID}0", "drop:#{PLAIN_ID}"].each { |data| assert_nil DeleteButtons.parse(data) }

@@ -1,12 +1,16 @@
+require "set"
 require_relative "bottom_keyboard"
+require_relative "../brain/brain_actions"
 require_relative "browser"
 require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
+require_relative "fix_actions"
 require_relative "../links/link_extractor"
 require_relative "../log"
 require_relative "../notion/notion_store"
 require_relative "../revisits/revisit_actions"
 require_relative "scope"
+require_relative "sort_actions"
 require_relative "../categorizer/taxonomy"
 require_relative "../users"
 
@@ -14,6 +18,9 @@ module KalavaraStash
   # Decides what to do with each Telegram message and each pressed button.
   class MessageHandler
     include RevisitActions
+    include FixActions
+    include BrainActions
+    include SortActions
 
     # What we want to receive from Telegram.
     UPDATES = %w[message callback_query].freeze
@@ -26,20 +33,23 @@ module KalavaraStash
 
       You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link. I send you the link at 10:00 (Japan time), and again at 18:00 if you did not press Done.
 
+      Did I get it wrong? Tap ✏️ Fix under the "Saved" message and tell me what to change.
+
       Use the buttons at the bottom:
       🕒 Recent - the latest links
-      🗂 Categories - tap through categories to the links
+      🗂 Categories - tap through the category tree to the links
       🔍 Search - I ask for a word
       %{choice} ● marks your choice.
 
       You can also type commands. They open the same pages:
       🗂 /categories - all categories
-      🗂 /categories Food - open one category
+      🗂 /categories Food - open one category, or a deeper one: /categories AI Agents
       🕒 /recent - the latest links
       🔍 /search <word> - search titles, summaries and notes
       ⏰ /revisits - the links you want to revisit
       🗑 /delete - reply with this to a "Saved" message to delete that link
       🙋 /who - who uses this bot
+      🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
       🔄 /refresh - reload categories after you edit Notion
       🤖 /ai - which AI sorts your links
       🆔 /myid - your Telegram user id
@@ -71,6 +81,7 @@ module KalavaraStash
       "delete" => "🗑 Delete the link you reply to",
       "who" => "🙋 Who uses this bot",
       "ai" => "🤖 Which AI sorts your links",
+      "reclassify" => "🔁 Sort saved links again",
       "refresh" => "🔄 Reload after editing Notion",
       "myid" => "🆔 Your Telegram user id",
       "help" => "❓ How to use this bot"
@@ -79,12 +90,18 @@ module KalavaraStash
     OLD_MENU = "This menu is old. Tap #{BottomKeyboard::CATEGORIES} again. If that does not help, send /refresh.".freeze
     QUESTION = "What is this about? Send a few words.".freeze
     ALREADY_DELETED = "This link is already deleted.".freeze
+    # The parts of the AI's answer that go to Notion. The path is added separately.
+    ANSWER_FIELDS = %i[title summary tags subject topics year place action key_facts].freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
 
     # revisits: a RevisitStore, or nil when revisits are not set up.
+    # brain: a Brain, or nil when it is not set up.
+    # background: runs a block in another thread. The tests run it at once.
+    # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
-                   revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now })
+                   revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
+                   brain: nil, background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
       @store = store
       @taxonomy = taxonomy
@@ -95,10 +112,17 @@ module KalavaraStash
       @revisits = revisits
       @test_revisit_minutes = test_revisit_minutes
       @clock = clock
+      @brain = brain
+      @background = background
+      @pause = pause
+      @sorting = false # true while saved links are sorted again
+      @learning = Mutex.new # one guide at a time
+      @suggested = Set.new # changes of the tree that we already asked about
       @browser = Browser.new(store: store, taxonomy: taxonomy, users: users, revisits: !revisits.nil?)
       @pending = {} # chat id => link that still needs a note from the user
       @searching = {} # chat id => whose links to search, after we asked for a word
       @asked_date = {} # [chat id, user id] => link that gets a revisit, after "Custom"
+      @fixing = {} # [chat id, user id] => link that the user wants to correct
       @early_dates = {} # [user id, link] => revisit date, while the link needs a note
       @chosen = {} # user id => whose links this user wants to see (a user id), nothing for all
     end
@@ -166,6 +190,7 @@ module KalavaraStash
       # Only the very next message can be the word to search for.
       search_options = @searching.delete(chat_id)
       asked_date = @asked_date.delete([chat_id, message.from.id])
+      fixing = @fixing.delete([chat_id, message.from.id])
       return ask_to_delete_reply(chat_id, message) if command == "/delete"
       return run_command(chat_id, message.from.id, command, args) if command
       return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::PAGES.include?(text)
@@ -173,6 +198,7 @@ module KalavaraStash
       scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
       return choose_scope(chat_id, message.from.id, scopes[text]) if scopes.key?(text)
       return if asked_date && answer_date(chat_id, message, text, asked_date)
+      return if fixing && answer_fix(chat_id, message, text, fixing)
 
       handle_text(chat_id, message, text, search_options)
     end
@@ -212,12 +238,14 @@ module KalavaraStash
         reply(chat_id, [heading, *names.map { |name| "• #{name}" }].join("\n"))
       when "/categories", "/recent", "/search" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
+      when "/reclassify" then ask_to_sort(chat_id, args)
       when "/refresh"
         items = @store.all
-        @taxonomy.reload(Taxonomy.pairs(items))
+        @taxonomy.reload(items.map(&:path))
         @users.learn(items)
+        @brain&.reload
         @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} categories")
-        reply(chat_id, "Reloaded: #{@taxonomy.size} categories.")
+        reply(chat_id, "Reloaded: #{@taxonomy.size} categories#{", #{@brain.guides.size} guides and #{@brain.rules.size} rules" if @brain}.")
       else reply(chat_id, "I don't know that command. Try /help")
       end
     end
@@ -288,27 +316,26 @@ module KalavaraStash
       end
 
       result = classify(info, note)
-      category, subcategory = existing_names(result[:category], result[:subcategory])
-      if [category, subcategory] != [result[:category], result[:subcategory]]
-        @logger.debug("Category: #{category} > #{subcategory} (the AI wrote #{result[:category]} > #{result[:subcategory]})")
-      end
+      path = place_for(result[:path])
+      place = Taxonomy.text(path)
+      @logger.debug("Category: #{place} (the AI wrote #{Taxonomy.text(result[:path])})") if path != result[:path]
       start = Log.clock
-      page_id = @store.save(title: result[:title], url: url, category: category, subcategory: subcategory,
-                            platform: info.platform, summary: result[:summary], tags: result[:tags],
-                            thumbnail: info.thumbnail, note: note,
+      page_id = @store.save(**result.slice(*ANSWER_FIELDS), url: url, path: path,
+                            platform: info.platform, thumbnail: info.thumbnail, note: note,
                             saved_by: @users.name(user_id), saved_by_id: user_id)
-      @logger.info("Saved to Notion in #{Log.since(start)}: #{category} > #{subcategory}, " \
+      @logger.info("Saved to Notion in #{Log.since(start)}: #{place}, " \
                    "#{Log.preview(result[:title], 50)} (page #{page_id})")
-      @taxonomy.add(category, subcategory)
+      @taxonomy.add(path)
       revisit = set_revisit_for_new_link(user_id, page_id, result[:title], due)
       @logger.debug("Revisit: #{revisit}") if revisit
 
-      lines = ["Saved: #{category} > #{subcategory}", result[:summary]]
-      lines << "(Not sure about this one. You can change it in Notion.)" if result[:confidence] == "low"
+      lines = ["Saved: #{place}", result[:summary]]
+      lines << "(Not sure about this one. Tap ✏️ Fix to correct me.)" if result[:confidence] == "low"
       lines << "⏰ Revisit: #{RevisitSchedule.describe(revisit, now)}" if revisit
       lines << "(I could not set the revisit. Please choose a day below.)" if due && !revisit
       reply(chat_id, lines.join("\n"), entities: DeleteButtons.saved_link(page_id),
                                        reply_markup: saved_buttons(page_id, revisit))
+      learn_in_background(chat_id, path, result)
     end
 
     def ask_for_note(chat_id, url)
@@ -334,28 +361,32 @@ module KalavaraStash
     def classify(info, note)
       start = Log.clock
       @logger.debug("Asking #{@categorizer.name} (#{@categorizer.model}), #{@taxonomy.size} known categories")
-      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai)
-      @logger.debug("AI answer in #{Log.since(start)}: #{result[:category]} > #{result[:subcategory]}, " \
+      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai, brain: knowledge_for(info, note))
+      @logger.debug("AI answer in #{Log.since(start)}: #{Taxonomy.text(result[:path])}, " \
                     "confidence #{result[:confidence]}, title #{Log.preview(result[:title], 50)}, " \
                     "tags #{Array(result[:tags]).first(5).join(', ')}")
       result
     rescue Categorizer::Error => e
       @logger.error("AI failed after #{Log.since(start)}, saving to #{Taxonomy::UNSORTED}: #{e.message}")
       title = [info.title, info.description, note].find { |text| !text.to_s.empty? }
-      { title: title[0, 100], category: Taxonomy::UNSORTED, subcategory: Taxonomy::TO_REVIEW,
+      { title: title[0, 100], path: [Taxonomy::UNSORTED, Taxonomy::TO_REVIEW],
         summary: "#{e.message} Saved without a category.", tags: [], confidence: "high" }
     end
 
-    # Uses the spelling that already exists, so "recipes" does not become a second "Recipes".
-    def existing_names(category, subcategory)
-      category = NotionStore.option_name(category)
-      subcategory = NotionStore.option_name(subcategory)
-      category = "Other" if category.empty?
-      subcategory = "General" if subcategory.empty?
-
-      category = @taxonomy.find_category(category) || category
-      [category, @taxonomy.find_subcategory(category, subcategory) || subcategory]
+    # Turns the names from the AI into a path for Notion, with the spelling that exists.
+    # Returns an empty path for empty names.
+    def clean_path(names)
+      path = names.map { |name| one_name(name) }.reject(&:empty?).first(Taxonomy::MAX_LEVELS)
+      # "AI > AI" is only one level.
+      path = path.each_with_object([]) { |name, kept| kept << name unless kept.any? && Taxonomy.same?(kept.last, name) }
+      @taxonomy.resolve(path)
     end
+
+    # Every saved link needs at least a main category.
+    def place_for(names) = clean_path(names).then { |path| path.empty? ? ["Other"] : path }
+
+    # One level of a path: no commas (for Notion) and no ">" (we use it between the levels).
+    def one_name(name) = NotionStore.option_name(name.to_s.gsub(/[\s>]+/, " "))
 
     # --- Pressed buttons and deleting links --------------------------------------------------------
 
@@ -369,6 +400,15 @@ module KalavaraStash
 
       revisit_button = RevisitButtons.parse(query.data)
       return press_revisit_button(query, *revisit_button) if revisit_button
+
+      change = ChangeButtons.parse(query.data)
+      return press_change_button(query, change) if change
+
+      sort = SortActions.parse(query.data)
+      return press_sort_button(query, sort) if sort
+
+      fix_id = FixButton.parse(query.data)
+      return ask_for_correction(chat_id, query.from.id, fix_id) if fix_id
 
       action, page_id = DeleteButtons.parse(query.data)
       case action
@@ -410,7 +450,7 @@ module KalavaraStash
 
       remove_revisit(user_id, page_id) if @revisits # first: Notion hides the relation to a deleted link
       @store.trash(page_id)
-      @taxonomy.remove(item.category, item.subcategory)
+      @taxonomy.remove(item.path)
       edit(chat_id, message_id, "Deleted \"#{short_title(item)}\".\nYou can restore it from the Trash in Notion for 30 days.")
     end
 
@@ -481,18 +521,15 @@ module KalavaraStash
     # nil = everyone
     def chosen_scope(user_id) = @chosen[user_id]
 
-    # args: nothing, a category, or a category and a sub-category
+    # args: nothing, or the names of a branch such as "AI Agents"
     def categories(chat_id, args, options)
       return show_page(chat_id, @browser.categories(**options)) if args.empty?
 
-      category, rest = @taxonomy.split_query(args)
-      return show_page(chat_id, @browser.categories(**options), note: "No category \"#{args}\".") unless category
-      return show_page(chat_id, @browser.subcategories(category, **options)) if rest.empty?
+      path, rest = @taxonomy.split_query(args)
+      return show_page(chat_id, @browser.categories(**options), note: "No category \"#{args}\".") unless path
 
-      subcategory = @taxonomy.find_subcategory(category, rest)
-      return show_page(chat_id, @browser.links(category, subcategory, **options)) if subcategory
-
-      show_page(chat_id, @browser.subcategories(category, **options), note: "No sub-category \"#{rest}\" in #{category}.")
+      note = "No sub-category \"#{rest}\" in #{Taxonomy.text(path)}." unless rest.empty?
+      show_page(chat_id, @browser.branch(path, **options), note: note)
     end
 
     def search(chat_id, word, options)

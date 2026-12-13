@@ -10,22 +10,22 @@ module KalavaraStash
 
       private
 
-      def ask(prompt)
-        status, data = post_json(format(URL, model), { "x-goog-api-key" => @api_key }, request_body(prompt))
+      def ask(prompt, instructions, schema)
+        status, data = post_json(format(URL, model), { "x-goog-api-key" => @api_key }, request_body(prompt, instructions, schema))
         raise api_error(status, error_details(data)) unless status == 200
 
         read_text(data)
       end
 
-      def request_body(prompt)
+      def request_body(prompt, instructions, schema)
         {
-          systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+          systemInstruction: { parts: [{ text: instructions }] },
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
-            maxOutputTokens: MAX_TOKENS,
+            maxOutputTokens: max_tokens,
             thinkingConfig: { thinkingLevel: "LOW" },
             responseMimeType: "application/json",
-            responseJsonSchema: SCHEMA
+            responseJsonSchema: schema
           }
         }
       end

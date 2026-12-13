@@ -1,3 +1,4 @@
+require_relative "fix_button"
 require_relative "numbers"
 
 module KalavaraStash
@@ -11,9 +12,9 @@ module KalavaraStash
 
     module_function
 
-    # One button under a "Saved" message.
+    # Under a "Saved" message, when revisits are not set up.
     def for_saved(page_id)
-      { inline_keyboard: [[button("🗑 Delete", "ask", page_id)]] }
+      { inline_keyboard: [[FixButton.button(page_id), button("🗑 Delete", "ask", page_id)]] }
     end
 
     # Rows of "🗑 1️⃣", "🗑 3️⃣". page_ids: { number in the list => page id }

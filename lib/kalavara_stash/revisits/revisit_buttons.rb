@@ -1,4 +1,5 @@
 require_relative "../telegram/delete_buttons"
+require_relative "../telegram/fix_button"
 require_relative "../telegram/numbers"
 
 module KalavaraStash
@@ -27,13 +28,13 @@ module KalavaraStash
 
     # Under a new "Saved" message.
     def for_new_link(link_id, test_minutes: nil)
-      { inline_keyboard: choices("save", link_id, test_minutes: test_minutes) + [[delete_link(link_id)]] }
+      { inline_keyboard: choices("save", link_id, test_minutes: test_minutes) + [[FixButton.button(link_id), delete_link(link_id)]] }
     end
 
     # Under a "Saved" message after a choice. due: the date, or nil without a revisit.
     def for_saved(link_id, due = nil)
       label = due ? "⏰ #{due.strftime('%a %-d %b')}" : "⏰ Revisit"
-      { inline_keyboard: [[button(label, "open", "-", link_id), delete_link(link_id)]] }
+      { inline_keyboard: [[button(label, "open", "-", link_id), FixButton.button(link_id), delete_link(link_id)]] }
     end
 
     # Rows of "⏰ 1️⃣" (own link) and "📌 2️⃣" (for the link of somebody else).

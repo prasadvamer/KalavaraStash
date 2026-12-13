@@ -124,6 +124,7 @@ module KalavaraStash
 
     def ask_for_date(chat_id, user_id, place)
       @searching.delete(chat_id) # the next message answers this question
+      @fixing.delete([chat_id, user_id])
       @asked_date[[chat_id, user_id]] = place
       reply(chat_id, "When? Send for example #{RevisitDates::EXAMPLES}.",
             reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: "5 days" })

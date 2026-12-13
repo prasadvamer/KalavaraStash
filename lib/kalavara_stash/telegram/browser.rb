@@ -10,9 +10,9 @@ module KalavaraStash
   # Builds the pages that show categories and links, with the buttons under them.
   #
   # A button carries everything that is needed to build the next page, for example
-  # "list:1a2b3c4d:5e6f7a8b:222:1" = category, sub-category, user 222, second page.
-  # Telegram allows only 64 bytes, so we use a short code instead of a long category
-  # name. Nothing is kept in memory: old buttons still work after a restart.
+  # "list:1a2b3c4d:222:1" = all links in a branch of the tree, user 222, second page.
+  # Telegram allows only 64 bytes, so we use a short code instead of the long path of the
+  # branch. Nothing is kept in memory: old buttons still work after a restart.
   #
   # In all methods, user_id says whose links to show (nil = everyone), and viewer
   # is the id of the user who looks at the page.
@@ -22,7 +22,8 @@ module KalavaraStash
 
     PAGE_SIZE = 10
     NOTHING_SAVED = "Nothing saved yet. Send me a link!".freeze
-    BUTTON = /\A(cats|subs|list|new|find)((?::(?:\h{8}|-))*):(\d{1,20}):(\d{1,4})\z/
+    # subs: open a branch, list: all links in it, only: the links that are in no deeper branch
+    BUTTON = /\A(?:(cats|new|find)|(subs|list|only):(\h{8})):(\d{1,20}):(\d{1,4})\z/
     SEARCH_HEADING = /\AResults for "(.*)" \(/
 
     # revisits: true shows the buttons for setting a revisit.
@@ -36,25 +37,24 @@ module KalavaraStash
     # The page behind a button, or nil when the button is too old.
     # text: the message above the button. The word of a search is only there.
     def open(data, viewer:, text:)
-      kind, codes, user_id, page = data.to_s.match(BUTTON)&.captures
-      return unless kind
+      page_kind, branch_kind, code, user_id, page = data.to_s.match(BUTTON)&.captures
+      return unless user_id
 
       options = { user_id: (user_id.to_i unless user_id == "0"), viewer: viewer, page: page.to_i }
-      category_code, subcategory_code = codes.split(":").drop(1)
-      case kind
+      if branch_kind
+        path = @taxonomy.branches.find { |branch| code(branch) == code }
+        return unless path
+        return branch(path, **options) if branch_kind == "subs"
+
+        return links(path, only: branch_kind == "only", **options)
+      end
+
+      case page_kind
       when "cats" then categories(**options)
       when "new" then recent(**options)
       when "find"
         word = text.to_s[SEARCH_HEADING, 1]
         search(word, **options) if word
-      else
-        category = name_for(category_code, @taxonomy.to_h.keys)
-        return unless category
-        return subcategories(category, **options) if kind == "subs"
-        return links(category, **options) if subcategory_code == "-"
-
-        subcategory = name_for(subcategory_code, @taxonomy.to_h[category].keys)
-        links(category, subcategory, **options) if subcategory
       end
     end
 
@@ -63,21 +63,21 @@ module KalavaraStash
     def categories(user_id:, viewer:, page: 0)
       return View.new(NOTHING_SAVED, []) if @taxonomy.empty?
 
-      buttons = tree_of(user_id).map do |category, subs|
-        button("#{category} (#{subs.values.sum})", "subs:#{code(category)}", user_id)
-      end
-      choices(heading("Categories", user_id, viewer), buttons, "cats", user_id, page)
+      choices(heading("Categories", user_id, viewer), branch_buttons(tree_of(user_id), [], user_id), "cats", user_id, page)
     end
 
-    def subcategories(category, user_id:, viewer:, page: 0)
-      subs = tree_of(user_id).fetch(category, {})
-      buttons = subs.map do |name, count|
-        button("#{name} (#{count})", "list:#{code(category)}:#{code(name)}", user_id)
-      end
-      all = [button("All in #{category} (#{subs.values.sum})", "list:#{code(category)}:-", user_id)]
-      view = choices(heading(category, user_id, viewer), buttons, "subs:#{code(category)}", user_id, page)
-      view.rows.unshift(all) if buttons.any?
-      view.rows << [back_to_categories(user_id)]
+    # The next level of the tree, or the links when there is no deeper level.
+    def branch(path, user_id:, viewer:, page: 0)
+      tree = tree_of(user_id)
+      # Somebody else can have deeper branches here, then the page says "nothing found".
+      return links(path, user_id: user_id, viewer: viewer, page: page) if @taxonomy.children(path).empty?
+
+      buttons = branch_buttons(tree, path, user_id)
+      direct = tree.direct(path)
+      buttons << button("Only in #{path.last} (#{direct})", "only:#{code(path)}", user_id) if direct.positive?
+      view = choices(heading(Taxonomy.text(path), user_id, viewer), buttons, "subs:#{code(path)}", user_id, page)
+      view.rows.unshift([button("All in #{path.last} (#{tree.total(path)})", "list:#{code(path)}", user_id)]) if buttons.any?
+      view.rows << back(path, user_id)
       view
     end
 
@@ -91,13 +91,14 @@ module KalavaraStash
       results("Results for \"#{word}\"", "find", user_id, viewer, page) { |options| @store.search(word, **options) }
     end
 
-    def links(category, subcategory = nil, user_id:, viewer:, page: 0)
-      title = [category, subcategory].compact.join(" > ")
-      target = "list:#{code(category)}:#{subcategory ? code(subcategory) : '-'}"
-      view = results(title, target, user_id, viewer, page) do |options|
-        @store.in_category(category, subcategory, **options)
+    # only: leave out the links in deeper branches
+    def links(path, user_id:, viewer:, page: 0, only: false)
+      title = "#{'Only in ' if only}#{Taxonomy.text(path)}"
+      view = results(title, "#{only ? 'only' : 'list'}:#{code(path)}", user_id, viewer, page) do |options|
+        @store.in_branch(path, only: only, **options)
       end
-      view.rows << [button("⬅ #{category}", "subs:#{code(category)}", user_id), back_to_categories(user_id)]
+      # Back to the page with the button for this list.
+      view.rows << (@taxonomy.children(path).any? ? [up(path, user_id), back_to_categories(user_id)] : back(path, user_id))
       view
     end
 
@@ -121,7 +122,7 @@ module KalavaraStash
     end
 
     def describe(item, number)
-      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{item.category} > #{item.subcategory}\n#{item.url}"
+      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{Taxonomy.text(item.path)}\n#{item.url}"
     end
 
     # A page of buttons to choose from.
@@ -177,14 +178,21 @@ module KalavaraStash
       { text: text, callback_data: "#{target}:#{user_id || 0}:#{page}" }
     end
 
-    # { "Recipes" => { "Soups" => 2 } }. The tree in memory counts everyone's links.
-    # For one person we count again.
-    def tree_of(user_id)
-      (user_id ? Taxonomy.from_items(@store.all(user_id: user_id)) : @taxonomy).to_h
+    # One button for each branch of the next level.
+    def branch_buttons(tree, path, user_id)
+      tree.children(path).map { |name, count| button("#{name} (#{count})", "subs:#{code(path + [name])}", user_id) }
     end
 
-    def code(name) = Digest::SHA256.hexdigest(name)[0, 8]
+    # One level up, and to the start.
+    def back(path, user_id)
+      [(up(path[0..-2], user_id) if path.size > 1), back_to_categories(user_id)].compact
+    end
 
-    def name_for(code, names) = names.find { |name| code(name) == code }
+    def up(path, user_id) = button("⬅ #{path.last}", "subs:#{code(path)}", user_id)
+
+    # The tree in memory counts everyone's links. For one person we count again.
+    def tree_of(user_id) = user_id ? Taxonomy.from_items(@store.all(user_id: user_id)) : @taxonomy
+
+    def code(path) = Digest::SHA256.hexdigest(Taxonomy.text(path))[0, 8]
   end
 end

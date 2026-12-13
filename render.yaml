@@ -22,4 +22,6 @@ services:
         sync: false
       - key: NOTION_REVISITS_DB_ID
         sync: false
+      - key: NOTION_BRAIN_DB_ID
+        sync: false
       # Optional: add USER_NAMES or YOUTUBE_API_KEY in the Render dashboard if you need them.

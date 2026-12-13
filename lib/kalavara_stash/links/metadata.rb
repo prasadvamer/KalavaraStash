@@ -14,7 +14,7 @@ module KalavaraStash
       end
     end
 
-    PAGE_TEXT_LIMIT = 3000
+    PAGE_TEXT_LIMIT = 8000
     # Titles of login or error pages. They say nothing about the link.
     GENERIC_TITLE = /\A\W*(instagram|youtube|login\W+instagram|page not found\W+instagram)\W*\z/i
 

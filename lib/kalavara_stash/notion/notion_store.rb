@@ -5,8 +5,15 @@ module KalavaraStash
   # Saves links to a Notion database and reads them back.
   class NotionStore < NotionDatabase
     # id is the Notion page id.
+    # path is the place in the category tree, for example ["Technology", "AI"].
     # saved_by_id is a Telegram user id, saved_by the name that was stored with it.
-    Item = Struct.new(:id, :title, :url, :category, :subcategory, :saved_by, :saved_by_id, keyword_init: true)
+    # has_path: false for links from before the tree had 4 levels, when nothing moved them since.
+    Item = Struct.new(:id, :title, :url, :path, :saved_by, :saved_by_id, :note, :summary, :has_path, keyword_init: true) do
+      def category = path&.first
+    end
+
+    # One column for each level of the tree.
+    LEVELS = ["Category", "Sub-category", "Level 3", "Level 4"].freeze
 
     # Our columns and their types. "Name" is the title column of every new database.
     COLUMNS = {
@@ -14,6 +21,15 @@ module KalavaraStash
       "URL" => "url",
       "Category" => "select",
       "Sub-category" => "select",
+      "Level 3" => "select",
+      "Level 4" => "select",
+      "Path" => "rich_text", # only to read: the bot uses the 4 columns above
+      "Subject" => "rich_text",
+      "Topics" => "multi_select",
+      "Year" => "number",
+      "Place" => "multi_select",
+      "Action" => "select",
+      "Key facts" => "rich_text",
       "Platform" => "select",
       "Summary" => "rich_text",
       "Tags" => "multi_select",
@@ -24,7 +40,7 @@ module KalavaraStash
       "Saved on" => "created_time"
     }.freeze
 
-    ITEM_COLUMNS = ["Name", "URL", "Category", "Sub-category", "Saved by", "Saved by ID"].freeze
+    ITEM_COLUMNS = ["Name", "URL", *LEVELS, "Path", "Saved by", "Saved by ID", "Note", "Summary"].freeze
 
     # owner_id: links without a "Saved by ID" (the old ones) belong to this user.
     def initialize(owner_id: nil, **settings)
@@ -35,22 +51,31 @@ module KalavaraStash
     # Every saved link, newest first. user_id: only the links of this person.
     def all(user_id: nil) = collect(saved_by(user_id))
 
-    # Returns the id of the new page.
-    def save(title:, url:, category:, subcategory:, platform:, summary:, tags:, thumbnail:, note:,
-             saved_by:, saved_by_id:)
+    # answer: what the AI wrote, see #answer_columns. Returns the id of the new page.
+    def save(url:, platform:, thumbnail:, note:, saved_by:, saved_by_id:, **answer)
       create({
-               "Name" => { title: rich_text(title) },
+               **answer_columns(**answer),
                "URL" => { url: url_or_nil(url) },
-               "Category" => { select: { name: category } },
-               "Sub-category" => { select: { name: subcategory } },
                "Platform" => { select: { name: platform } },
-               "Summary" => { rich_text: rich_text(summary) },
-               "Tags" => { multi_select: tags.map { |tag| { name: self.class.option_name(tag) } }.uniq },
                "Thumbnail" => { url: url_or_nil(thumbnail) },
                "Note" => { rich_text: rich_text(note) },
                "Saved by" => { select: { name: self.class.option_name(saved_by) } },
                "Saved by ID" => { rich_text: rich_text(saved_by_id) }
              })
+    end
+
+    # Replaces what the AI wrote about a link, or only the given parts of it. The address,
+    # the note and the person stay.
+    def update(page_id, **answer)
+      request(:patch, "/pages/#{page_id}", properties: answer_columns(**answer))
+    end
+
+    # Every link in a branch, of all people. An empty path means every link.
+    def all_in(path) = path.empty? ? all : collect({ and: in_path(path) })
+
+    # Moves a branch with everything in it to another place in the tree.
+    def move_branch(from, to)
+      all_in(from).each { |item| update(item.id, path: to + item.path.drop(from.size)) }
     end
 
     # The newest links. conditions are Notion filters that must all be true.
@@ -61,12 +86,10 @@ module KalavaraStash
       collect(filter, max: offset + limit).drop(offset)
     end
 
-    def in_category(category, subcategory = nil, **options)
-      conditions = [{ property: "Category", select: { equals: category } }]
-      if subcategory
-        rule = subcategory == Taxonomy::NONE ? { is_empty: true } : { equals: subcategory }
-        conditions << { property: "Sub-category", select: rule }
-      end
+    # only: leave out the links in deeper branches
+    def in_branch(path, only: false, **options)
+      conditions = in_path(path)
+      conditions << { property: LEVELS[path.size], select: { is_empty: true } } if only && LEVELS[path.size]
       latest(conditions: conditions, **options)
     end
 
@@ -87,6 +110,8 @@ module KalavaraStash
 
     private
 
+    def in_path(path) = path.zip(LEVELS).map { |name, column| { property: column, select: { equals: name } } }
+
     # Filter for the links of one person, or nil for everyone.
     def saved_by(user_id)
       return unless user_id
@@ -104,6 +129,38 @@ module KalavaraStash
 
     # --- Converting between Ruby values and Notion's format ---
 
+    # Only the columns for the given parts of the answer.
+    def answer_columns(path: nil, **answer)
+      columns = path ? path_columns(path) : {}
+      answer.each do |field, value|
+        column, content =
+          case field
+          when :title then ["Name", { title: rich_text(value) }]
+          when :subject then ["Subject", { rich_text: rich_text(value) }]
+          when :topics then ["Topics", { multi_select: options(value) }]
+          when :year then ["Year", { number: value }]
+          when :place then ["Place", { multi_select: options(value) }]
+          when :action then ["Action", { select: value && { name: value } }]
+          when :key_facts then ["Key facts", { rich_text: rich_text(value.join("\n")) }]
+          when :summary then ["Summary", { rich_text: rich_text(value) }]
+          when :tags then ["Tags", { multi_select: options(value) }]
+          else raise ArgumentError, "unknown field #{field}"
+          end
+        columns[column] = content
+      end
+      columns
+    end
+
+    # Levels that are not used are emptied.
+    def path_columns(path)
+      levels = LEVELS.each_with_index.to_h { |column, index| [column, { select: path[index] && { name: path[index] } }] }
+      levels.merge("Path" => { rich_text: rich_text(Taxonomy.text(path)) })
+    end
+
+    def options(names)
+      names.map { |name| self.class.option_name(name) }.reject(&:empty?).uniq.map { |name| { name: name } }
+    end
+
     def url_or_nil(url)
       url if url && url.length.between?(1, 2000)
     end
@@ -111,8 +168,10 @@ module KalavaraStash
     def to_item(page)
       id = plain_text(page, "Saved by ID", "rich_text").to_i
       Item.new(id: page["id"], title: plain_text(page, "Name", "title"), url: page.dig("properties", "URL", "url"),
-               category: select(page, "Category"), subcategory: select(page, "Sub-category"),
-               saved_by: select(page, "Saved by"), saved_by_id: id.zero? ? @owner_id : id)
+               path: LEVELS.map { |column| select(page, column) }.take_while { |name| name },
+               saved_by: select(page, "Saved by"), saved_by_id: id.zero? ? @owner_id : id,
+               note: plain_text(page, "Note", "rich_text"), summary: plain_text(page, "Summary", "rich_text"),
+               has_path: !plain_text(page, "Path", "rich_text").empty?)
     end
   end
 end

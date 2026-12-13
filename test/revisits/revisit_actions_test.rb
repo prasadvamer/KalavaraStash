@@ -40,7 +40,7 @@ module KalavaraStash
 
       def save(**link)
         @saved << link
-        @items << NotionStore::Item.new(id: LINK, **link.slice(:title, :url, :category, :subcategory, :saved_by_id))
+        @items << NotionStore::Item.new(id: LINK, **link.slice(:title, :url, :path, :saved_by_id))
         LINK
       end
 
@@ -56,9 +56,9 @@ module KalavaraStash
       def name = "Fake"
       def model = "test-model"
 
-      def categorize(_info, note:, categories:)
+      def categorize(_info, note:, categories:, **)
         @notes << note
-        { title: "Appam", category: "Recipes", subcategory: "Breakfast", summary: "How to make appam.", tags: [], confidence: "high" }
+        { title: "Appam", path: ["Recipes", "Breakfast"], summary: "How to make appam.", tags: [], confidence: "high" }
       end
     end
 
@@ -107,7 +107,7 @@ module KalavaraStash
     # --- Setting ---
 
     def test_buttons_under_a_new_link
-      assert_equal ["3 days", "Friday", "1 week", "1 month", "Custom", "No revisit", "🗑 Delete"], save_link.keys
+      assert_equal ["3 days", "Friday", "1 week", "1 month", "Custom", "No revisit", "✏️ Fix", "🗑 Delete"], save_link.keys
       assert_empty @revisits.rows
     end
 
@@ -118,7 +118,7 @@ module KalavaraStash
         assert_equal [[ME, date, "Pending"]], dues, label # moved, not added
       end
       assert_equal LINK, @revisits.rows.first.link_id
-      assert_equal ["⏰ Thu 14 Jan", "🗑 Delete"], buttons(@api.buttons.last).keys
+      assert_equal ["⏰ Thu 14 Jan", "✏️ Fix", "🗑 Delete"], buttons(@api.buttons.last).keys
       assert_equal 7, @api.buttons.last[:message_id]
     end
 
@@ -167,7 +167,7 @@ module KalavaraStash
       press(choices["No revisit"])
       assert_empty @revisits.rows
       small = buttons(@api.buttons.last)
-      assert_equal ["⏰ Revisit", "🗑 Delete"], small.keys
+      assert_equal ["⏰ Revisit", "✏️ Fix", "🗑 Delete"], small.keys
       press(small["⏰ Revisit"])
       assert_equal choices, buttons(@api.buttons.last)
     end
@@ -211,7 +211,7 @@ module KalavaraStash
       assert_equal "nice", @store.saved.first[:note]
       assert_equal ["nice"], @categorizer.notes
       assert last_text.end_with?("⏰ Revisit: Thu 17 Dec 2026, 10:00 JST")
-      assert_equal ["⏰ Thu 17 Dec", "🗑 Delete"], buttons(@api.sent.last).keys
+      assert_equal ["⏰ Thu 17 Dec", "✏️ Fix", "🗑 Delete"], buttons(@api.sent.last).keys
     end
 
     def test_the_date_waits_for_the_answer_about_the_link
@@ -266,7 +266,7 @@ module KalavaraStash
     DUE_TEXT = "⏰ Revisit: Appam (Recipes)\nhttps://example.com\n#{RevisitButtons::LAST}".freeze
 
     def due_revisit(owner: ME)
-      @store.items = [NotionStore::Item.new(id: LINK, title: "Appam", url: "https://example.com", category: "Recipes", saved_by_id: owner)]
+      @store.items = [NotionStore::Item.new(id: LINK, title: "Appam", url: "https://example.com", path: ["Recipes"], saved_by_id: owner)]
       @revisits.add(REVISIT, chat_id: ME, due: TODAY, link_id: LINK, status: "Morning sent")
       buttons({ reply_markup: RevisitButtons.for_due(REVISIT) })
     end
@@ -353,7 +353,7 @@ module KalavaraStash
     def test_not_set_up
       @handler = new_handler(nil)
       say("https://example.com/a revisit 3d")
-      assert_equal ["🗑 Delete"], buttons(@api.sent.last).keys
+      assert_equal ["✏️ Fix", "🗑 Delete"], buttons(@api.sent.last).keys
       assert_equal "revisit 3d", @store.saved.first[:note]
       say("/recent")
       assert_equal ["🗑 1️⃣"], buttons(@api.sent.last).keys.grep(/🗑|⏰|📌/)

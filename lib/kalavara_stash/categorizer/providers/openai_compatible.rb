@@ -9,11 +9,11 @@ module KalavaraStash
 
       private
 
-      def ask(prompt)
-        status, data = send_request(request_body(prompt))
+      def ask(prompt, instructions, schema)
+        status, data = send_request(request_body(prompt, instructions, schema))
         # Some models do not know json_schema and answer 400. Then we try once more
         # and describe the format in words instead.
-        status, data = send_request(plain_request_body(prompt)) if status == 400
+        status, data = send_request(plain_request_body(prompt, instructions, schema)) if status == 400
         raise api_error(status, error_details(data)) unless status == 200
 
         read_text(data)
@@ -29,25 +29,25 @@ module KalavaraStash
 
       def headers = { "Authorization" => "Bearer #{@api_key}" }
 
-      def request_body(prompt)
-        plain_request(INSTRUCTIONS, prompt).merge(
+      def request_body(prompt, instructions, schema)
+        plain_request(instructions, prompt).merge(
           response_format: {
             type: "json_schema",
-            json_schema: { name: "saved_link", strict: true, schema: SCHEMA }
+            json_schema: { name: "answer", strict: true, schema: schema }
           },
           **options
         )
       end
 
-      def plain_request_body(prompt)
-        format_text = "Answer only with one JSON object that follows this JSON schema:\n#{JSON.generate(SCHEMA)}"
-        plain_request("#{INSTRUCTIONS}\n#{format_text}", prompt)
+      def plain_request_body(prompt, instructions, schema)
+        format_text = "Answer only with one JSON object that follows this JSON schema:\n#{JSON.generate(schema)}"
+        plain_request("#{instructions}\n#{format_text}", prompt)
       end
 
       def plain_request(instructions, prompt)
         {
           model: model,
-          max_completion_tokens: MAX_TOKENS,
+          max_completion_tokens: max_tokens,
           messages: [{ role: "system", content: instructions }, { role: "user", content: prompt }]
         }
       end
@@ -67,7 +67,10 @@ module KalavaraStash
 
       def url = "https://api.groq.com/openai/v1/chat/completions"
 
-      def options = { reasoning_effort: "low" }
+      # The free plan allows 8,000 tokens a minute, and this number counts as used.
+      def max_tokens = 4000
+
+      def options = { reasoning_effort: "high" }
     end
 
     # openrouter.ai: one key for many models. Free models end with ":free".
@@ -78,7 +81,7 @@ module KalavaraStash
 
       def headers = super.merge("X-OpenRouter-Title" => "KalavaraStash")
 
-      def options = { reasoning: { effort: "low" } }
+      def options = { reasoning: { effort: "high" } }
     end
   end
 end

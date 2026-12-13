@@ -29,10 +29,10 @@ module KalavaraStash
 
     def last_body = @store.requests.last[:body]
 
-    def page(title, saved_by: nil, id: nil)
+    def page(title, saved_by: nil, id: nil, levels: {})
       { "id" => "page-1", "in_trash" => false, "parent" => { "data_source_id" => "ds" }, "properties" => {
         "Name" => { "title" => [{ "plain_text" => title }] }, "URL" => { "url" => "https://example.com" },
-        "Category" => { "select" => { "name" => "Food" } }, "Sub-category" => { "select" => nil },
+        "Category" => { "select" => { "name" => "Food" } }, "Sub-category" => { "select" => nil }, **levels,
         "Saved by" => { "select" => saved_by && { "name" => saved_by } },
         "Saved by ID" => { "rich_text" => id ? [{ "plain_text" => id }] : [] }
       } }
@@ -49,7 +49,7 @@ module KalavaraStash
     end
 
     def test_old_links_belong_to_the_owner
-      @store.in_category("Food", "Soups", user_id: OWNER)
+      @store.in_branch(%w[Food Soups], user_id: OWNER)
       assert_equal({ and: [{ property: "Category", select: { equals: "Food" } },
                            { property: "Sub-category", select: { equals: "Soups" } }, OWNER_FILTER] }, last_body[:filter])
 
@@ -72,9 +72,19 @@ module KalavaraStash
       assert_equal "c1", last_body[:start_cursor]
     end
 
-    def test_links_without_a_sub_category
-      @store.in_category("Food", Taxonomy::NONE)
-      assert_includes last_body[:filter][:and], { property: "Sub-category", select: { is_empty: true } }
+    def test_links_directly_in_a_branch
+      @store.in_branch(%w[Food Soups], only: true)
+      assert_equal({ property: "Level 3", select: { is_empty: true } }, last_body[:filter][:and].last)
+      @store.in_branch(%w[A B C D], only: true)
+      assert_equal %w[A B C D], last_body[:filter][:and].map { |condition| condition[:select][:equals] }
+    end
+
+    def test_path_of_old_and_new_rows
+      deep = { "Sub-category" => { "select" => { "name" => "Soups" } }, "Level 3" => { "select" => { "name" => "Hot" } },
+               "Path" => { "rich_text" => [{ "plain_text" => "Food > Soups > Hot" }] } }
+      gap = { "Level 3" => { "select" => { "name" => "Hot" } } } # edited by hand
+      @store.answers = [{ "results" => [page("Old"), page("New", levels: deep), page("Gap", levels: gap)] }]
+      assert_equal [[["Food"], false], [%w[Food Soups Hot], true], [["Food"], false]], @store.all.map { |item| [item.path, item.has_path] }
     end
 
     def test_all_reads_every_page
@@ -87,12 +97,49 @@ module KalavaraStash
 
     def test_save_records_the_user
       @store.answers = [{ "id" => "new-page" }]
-      page_id = @store.save(title: "T", url: "https://example.com", category: "Food", subcategory: "Soups", platform: "Web",
+      page_id = @store.save(title: "T", url: "https://example.com", path: ["Food", "Soups"], platform: "Web",
                             summary: "", tags: [], thumbnail: nil, note: "", saved_by: "PersonB", saved_by_id: FRIEND)
       assert_equal "new-page", page_id
       properties = last_body[:properties]
       assert_equal({ select: { name: "PersonB" } }, properties["Saved by"])
       assert_equal({ rich_text: [{ text: { content: "222" } }] }, properties["Saved by ID"])
+    end
+
+    def answer(**changes)
+      { title: "The Film", path: ["Movies", "Thrillers"], summary: "S", tags: ["a"], subject: "The Film",
+        topics: ["Crime, Drama", "Heist"], year: 2025, place: [], action: "Watch", key_facts: ["Genre: Crime", "Length: 2 h"], **changes }
+    end
+
+    def test_update_writes_the_details_and_nothing_else
+      @store.update("p1", **answer)
+      assert_equal [:patch, "/pages/p1"], @store.requests.last.values_at(:method, :path)
+      properties = last_body[:properties]
+      assert_equal({ multi_select: [{ name: "Crime Drama" }, { name: "Heist" }] }, properties["Topics"])
+      assert_equal({ number: 2025 }, properties["Year"])
+      assert_equal({ select: { name: "Watch" } }, properties["Action"])
+      assert_equal({ rich_text: [{ text: { content: "Genre: Crime\nLength: 2 h" } }] }, properties["Key facts"])
+      assert_equal({ select: { name: "Thrillers" } }, properties["Sub-category"])
+      assert_equal [{ select: nil }, { select: nil }], properties.values_at("Level 3", "Level 4")
+      assert_equal({ rich_text: [{ text: { content: "Movies > Thrillers" } }] }, properties["Path"])
+      assert_empty properties.keys & ["URL", "Note", "Saved by", "Saved by ID", "Platform", "Thumbnail"]
+      assert_empty properties.keys - NotionStore::COLUMNS.keys
+
+      @store.update("p1", **answer(year: nil, action: nil, subject: nil)) # empties the columns
+      assert_equal [{ number: nil }, { select: nil }, { rich_text: [] }], last_body[:properties].values_at("Year", "Action", "Subject")
+    end
+
+    def test_update_can_change_only_some_columns
+      @store.update("p1", year: 2025)
+      assert_equal({ "Year" => { number: 2025 } }, last_body[:properties])
+    end
+
+    def test_move_branch_moves_every_page_with_its_deeper_levels
+      soups = { "Sub-category" => { "select" => { "name" => "Soups" } } }
+      @store.answers = [{ "results" => [page("A")], "has_more" => true, "next_cursor" => "c" }, { "results" => [page("B", levels: soups)] }]
+      @store.move_branch(["Food"], %w[Home Cooking])
+      assert_equal({ and: [{ property: "Category", select: { equals: "Food" } }] }, @store.requests.first[:body][:filter])
+      paths = @store.requests.last(2).map { |request| request[:body][:properties]["Path"][:rich_text][0][:text][:content] }
+      assert_equal ["Home > Cooking", "Home > Cooking > Soups"], paths
     end
 
     def connect

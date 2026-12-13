@@ -16,8 +16,8 @@ module KalavaraStash
       def latest(user_id: nil, offset: 0, limit: 10) = all(user_id: user_id).drop(offset).first(limit)
       def search(word, user_id: nil, **page) = pick(user_id, **page) { |item| item.title.include?(word) }
 
-      def in_category(category, subcategory = nil, user_id: nil, **page)
-        pick(user_id, **page) { |i| i.category == category && (subcategory.nil? || i.subcategory == subcategory) }
+      def in_branch(path, only: false, user_id: nil, **page)
+        pick(user_id, **page) { |i| only ? i.path == path : i.path.first(path.size) == path }
       end
 
       private
@@ -37,7 +37,7 @@ module KalavaraStash
 
     def item(title, category, subcategory, user_id)
       NotionStore::Item.new(id: "0123abcd-0123-abcd-0123-abcd0123abcd", title: title, url: "https://example.com",
-                            category: category, subcategory: subcategory, saved_by_id: user_id)
+                            path: [category, *subcategory], saved_by_id: user_id)
     end
 
     def labels(view) = view.rows.map { |row| row.map { |button| button[:text] } }
@@ -66,13 +66,36 @@ module KalavaraStash
       assert_includes tap(links, "⬅ Categories").text, "Categories (everyone)"
     end
 
+    def test_level_by_level
+      @store.items = [item("A", "Technology", %w[AI Agents Skills], ME), item("B", "Technology", %w[AI Agents], FRIEND),
+                      item("C", "Technology", "AI", ME)]
+      @browser = new_browser
+      ai = tap(tap(@browser.categories(user_id: nil, viewer: ME), "Technology (3)"), "AI (3)")
+      assert_equal "Technology > AI (everyone)\nTap one to open it.", ai.text
+      assert_equal [["All in AI (3)"], ["Agents (2)", "Only in AI (1)"], ["⬅ Technology", "⬅ Categories"]], labels(ai)
+
+      only = tap(ai, "Only in AI (1)")
+      assert only.text.start_with?("Only in Technology > AI (everyone)\n\n1️⃣ C — PersonA\nTechnology > AI\n")
+      assert_equal ai, tap(only, "⬅ AI")
+      assert_equal ai, tap(tap(ai, "All in AI (3)"), "⬅ AI")
+
+      agents = tap(ai, "Agents (2)")
+      skills = tap(agents, "Skills (1)")
+      assert skills.text.start_with?("Technology > AI > Agents > Skills (everyone)\n\n1️⃣ A")
+      assert_equal agents, tap(skills, "⬅ Agents")
+      assert_equal ai, tap(agents, "⬅ AI")
+
+      mine = tap(tap(ai, "All in AI (3)"), "PersonB")
+      assert_equal [["All in AI (1)"], ["Agents (1)"], ["⬅ Technology", "⬅ Categories"]], labels(tap(mine, "⬅ AI"))
+    end
+
     def test_buttons_work_after_a_restart
       view = @browser.categories(user_id: nil, viewer: ME)
       assert_includes tap(view, "Travel (1)", browser: new_browser).text, "Travel (everyone)"
     end
 
     def test_person_buttons
-      view = @browser.links("Recipes", user_id: nil, viewer: ME)
+      view = @browser.links(["Recipes"], user_id: nil, viewer: ME)
       friend = tap(view, "PersonB")
       assert_equal "Recipes (only PersonB)", friend.text.lines.first.chomp
       refute_includes friend.text, "Payasam"
@@ -153,8 +176,8 @@ module KalavaraStash
     end
 
     def test_old_buttons
-      gone = "list:#{'0' * 8}:-:0:0"
-      [gone, "subs:#{'0' * 8}:0:0", "find:0:0", "something else", "", nil].each do |data|
+      gone = "list:#{'0' * 8}:0:0"
+      [gone, "list:#{'0' * 8}:-:0:0", "list:#{'0' * 8}:#{'0' * 8}:0:0", "subs:#{'0' * 8}:0:0", "find:0:0", "something else", "", nil].each do |data|
         assert_nil @browser.open(data, viewer: ME, text: nil), data
       end
     end
@@ -162,8 +185,8 @@ module KalavaraStash
     def test_button_data_fits_with_long_names_and_ids
       name = "മലയാളം പാചകം " * 7
       id = 9_999_999_999_999_999
-      @store.items = Array.new(11) { item("Link", name, name, id) }
-      view = new_browser.links(name, name, user_id: id, viewer: id, page: 99)
+      @store.items = Array.new(11) { item("Link", name, [name] * 3, id) }
+      view = new_browser.links([name] * 4, user_id: id, viewer: id, page: 99)
       view.rows.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 }
     end
   end

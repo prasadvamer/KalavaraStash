@@ -12,15 +12,15 @@ module KalavaraStash
 
       private
 
-      def ask(prompt)
+      def ask(prompt, instructions, schema)
         message = @client.messages.create(
           model: model,
-          max_tokens: MAX_TOKENS,
-          system_: INSTRUCTIONS,
+          max_tokens: max_tokens,
+          system_: instructions,
           messages: [{ role: "user", content: prompt }],
           output_config: {
             effort: "low", # a simple task: keeps it fast and cheap
-            format: { type: "json_schema", schema: SCHEMA }
+            format: { type: "json_schema", schema: schema }
           }
         )
         read_text(message)

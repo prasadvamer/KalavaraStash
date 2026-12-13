@@ -37,7 +37,7 @@ module KalavaraStash
     def setup
       @api = FakeApi.new
       @links = FakeLinks.new
-      @links.item = NotionStore::Item.new(id: "a" * 32, title: "Appam", url: "https://example.com", category: "Recipes", saved_by_id: FRIEND)
+      @links.item = NotionStore::Item.new(id: "a" * 32, title: "Appam", url: "https://example.com", path: ["Recipes"], saved_by_id: FRIEND)
       @revisits = FakeRevisits.new
       @scheduler = new_scheduler
     end

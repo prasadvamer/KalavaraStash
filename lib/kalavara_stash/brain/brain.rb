@@ -1,0 +1,144 @@
+require_relative "../categorizer/providers/base"
+require_relative "../categorizer/taxonomy"
+require_relative "brain_store"
+
+module KalavaraStash
+  # What the bot learned: a guide for each main branch, and the rules of the user.
+  # It is kept in memory and loaded from Notion at the start and with /refresh.
+  #
+  # The guides are written in the background, so two threads use this class. The list of
+  # rows is never changed, only replaced by a new one.
+  class Brain
+    FULL_GUIDES = 3 # the AI gets this many complete guides, and one line of the others
+    GUIDE_LEVELS = 2 # "Technology > AI" has a guide, and it also covers everything below
+    SUMMARY_LIMIT = 150
+    RULE_LIMIT = 500
+
+    # Words that say nothing about the topic.
+    COMMON_WORDS = %w[the and for with that this from you your are was were have has had not but all can will its
+                      they them their what when where which who how why our out about into more most one two new
+                      also just like get use used than then there here only some any been very over com www http https].freeze
+
+    # The name of the guide for a link at this path.
+    def self.branch(path) = path.first(GUIDE_LEVELS)
+
+    # taxonomy: the AI does not see the guides of branches that are not in the tree any more.
+    def initialize(store:, taxonomy:)
+      @store = store
+      @taxonomy = taxonomy
+      @rows = []
+      @lock = Mutex.new
+    end
+
+    def reload
+      @lock.synchronize { @rows = @store.all.reject { |row| row.name.empty? } }
+    end
+
+    def guides = @rows.select { |row| row.kind == BrainStore::CATEGORY }
+
+    def rules = @rows.select { |row| row.kind == BrainStore::RULE }
+
+    # What the AI gets to see before it files a link.
+    # text: everything we know about the link, to find the guides that fit
+    def for_ai(text)
+      full = relevant(text).map { |row| "#{row.name}:\n#{row.guide}" }
+      full.unshift("The complete guides that may fit this link:") if full.any?
+      [overview, *full].reject(&:empty?).join("\n\n")
+    end
+
+    # One line for each guide, and all rules.
+    def overview
+      lines = useful_guides.map { |row| "- #{row.name}: #{first_line(row.guide)}" }
+      lines.unshift("What belongs in the branches, learned from earlier links. Names in here can be old, the tree is always right:") if lines.any?
+      [lines.join("\n"), rules_text].reject(&:empty?).join("\n\n")
+    end
+
+    def rules_text
+      return "" if rules.empty?
+
+      ["The user's own rules. They win over the guides, and a later rule wins over an earlier one:",
+       *rules.map { |row| "- #{[row.name, row.guide].reject(&:empty?).join(' ')}" }].join("\n")
+    end
+
+    # The guide as it is in Notion now, because the user can change it there.
+    def current_guide(branch)
+      @lock.synchronize do
+        row = guide_row(branch) or return ""
+        fresh = @store.find(row.id)
+        @rows -= [row] unless fresh # deleted in Notion
+        fresh ? fresh.guide : ""
+      end
+    end
+
+    def save_guide(branch, guide)
+      @lock.synchronize do
+        row = guide_row(branch)
+        if row
+          @store.update_guide(row.id, guide)
+          replace(row, guide: guide)
+        else
+          @rows += [@store.add(kind: BrainStore::CATEGORY, name: Taxonomy.text(branch), guide: guide)]
+        end
+      end
+    end
+
+    def add_rule(text)
+      rule = text.gsub(/\s+/, " ").strip[0, RULE_LIMIT]
+      @lock.synchronize { @rows += [@store.add(kind: BrainStore::RULE, name: rule)] }
+    end
+
+    # A branch was moved, renamed or merged into another one, with everything below it. If
+    # there is a guide at the new place, it gets both texts, and the next link there makes
+    # one good guide of them.
+    def move(from, to)
+      @lock.synchronize do
+        guides.each do |row|
+          path = Taxonomy.path(row.name)
+          move_guide(row, self.class.branch(to + path.drop(from.size))) if path.first(from.size) == from
+        end
+      end
+    end
+
+    private
+
+    def move_guide(row, branch)
+      target = guide_row(branch)
+      return if target.equal?(row)
+
+      if target
+        guide = [target.guide, row.guide].reject(&:empty?).join("\n")[0, Categorizer::Base::GUIDE_LIMIT]
+        @store.update_guide(target.id, guide)
+        replace(target, guide: guide)
+        @store.trash(row.id)
+        @rows -= [row]
+      else
+        @store.rename(row.id, Taxonomy.text(branch))
+        replace(row, name: Taxonomy.text(branch))
+      end
+    end
+
+    def guide_row(branch) = guides.find { |row| row.name.casecmp?(Taxonomy.text(branch)) }
+
+    def useful_guides = guides.select { |row| !row.guide.empty? && @taxonomy.branch?(Taxonomy.path(row.name)) }
+
+    def replace(row, **changes)
+      @rows = @rows.map { |other| other.equal?(row) ? BrainStore::Row.new(**row.to_h, **changes) : other }
+    end
+
+    def first_line(guide) = guide.lines.first.strip[0, SUMMARY_LIMIT]
+
+    # The branches that share the most words with the link. The name counts more.
+    def relevant(text)
+      known = words(text)
+      scores = useful_guides.to_h do |row|
+        [row, (known & words(row.guide)).size + (3 * (known & words(row.name)).size)]
+      end
+      scores.select { |_row, score| score.positive? }.max_by(FULL_GUIDES) { |_row, score| score }.map(&:first)
+    end
+
+    # \p{M}: the vowel signs of Malayalam and other languages
+    def words(text)
+      text.downcase.scan(/[\p{L}\p{M}\p{N}]{3,}/).uniq - COMMON_WORDS
+    end
+  end
+end

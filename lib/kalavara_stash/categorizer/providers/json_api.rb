@@ -7,6 +7,8 @@ module KalavaraStash
   module Categorizer
     # A small helper for providers that we call directly over HTTP.
     module JsonApi
+      READ_TIMEOUT = 180 # seconds: a model that thinks a lot needs time
+
       private
 
       # Returns [status, answer as a Hash]
@@ -14,7 +16,7 @@ module KalavaraStash
         uri = URI(url)
         request = Net::HTTP::Post.new(uri, headers.merge("Content-Type" => "application/json"))
         request.body = JSON.generate(body)
-        response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 60) do |http|
+        response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: READ_TIMEOUT) do |http|
           http.request(request)
         end
         [response.code.to_i, parse_hash(response.body)]
