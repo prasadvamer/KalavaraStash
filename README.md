@@ -4,6 +4,10 @@
   <img src="assets/logo/cover-shelf.png" alt="KalavaraStash cover" width="640">
 </div>
 
+<p align="center">
+  <a href="https://t.me/kalavarastash_bot">https://t.me/kalavarastash_bot</a> · <a href="https://kalavarastash.onrender.com/">https://kalavarastash.onrender.com/</a>
+</p>
+
 > A shared storehouse for everything worth coming back to. Drop it into Telegram, KalavaraStash sorts it into Notion, and brings it back when it's time to revisit. Made for a few people, tailored to each of them.
 
 🏺 **"I'll check it later", but for real this time.** A Telegram storeroom for you and your people, sorted by AI, kept in Notion, with a nudge when it's time to come back.
