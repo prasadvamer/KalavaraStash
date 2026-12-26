@@ -27,8 +27,8 @@ web_search: true
 #   always      - every link. Texts without a link are searched only when the AI asks for it,
 #                 because they can be private
 # Each search needs one more AI request and one of the 1,000 free searches a month.
-web_search_new_links: when_needed # new links and texts, and what you correct with "❌ Wrong"
-web_search_reclassify: when_needed # /reclassify
+web_search_new_links: always # new links and texts, and what you correct with "❌ Wrong"
+web_search_reclassify: always # /reclassify
 
 # Deletes temporary messages after some time, so that the chat stays clean: commands, errors,
 # short confirmations, lists, questions and the help. Saved links and revisits always stay.
