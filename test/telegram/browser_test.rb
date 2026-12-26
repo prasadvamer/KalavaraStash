@@ -87,7 +87,7 @@ module KalavaraStash
       assert_equal ai, tap(agents, "⬅ AI")
 
       mine = open_for(FRIEND, tap(ai, "All (3)"), "1️⃣") # only the links of PersonB
-      assert_equal [["All (1)"], ["Agents (1)"], ["⬅ Technology", "⬅ Categories"]], labels(tap(mine, "⬅ AI"))
+      assert_equal [["Agents (1)"], ["⬅ Technology", "⬅ Categories"]], labels(tap(mine, "⬅ AI"))
     end
 
     # The same list, but only with the links of one person.
@@ -285,6 +285,78 @@ module KalavaraStash
       assert_equal ["Link 12"], titles(second)
       assert_equal first, tap(second, "◀ Back")
       [first, second].each { |view| view.rows.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 } }
+    end
+
+    def test_from_all_links_back_to_the_categories
+      with_revisits
+      @store.items = (1..12).map { |number| item("Link #{number}", number < 3 ? "Travel" : "Movies", nil, ME).tap { |link| link.id = format("%032x", number) } }
+      @revisits.add("r12", chat_id: ME, due: nil, link_id: format("%032x", 12), status: "Done")
+      @browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users, revisits: @revisits)
+      { "u" => 10, "w" => 2 }.each do |seen, count|
+        categories = @browser.categories(user_id: nil, viewer: ME, seen: seen)
+        all = tap(categories, "All (#{count})")
+        assert_equal ["⬅ Categories"], labels(all).last
+        assert_equal categories, tap(all, "⬅ Categories")
+        # The page that comes back after a tap on a number
+        number = all.rows.first.first[:callback_data]
+        assert_equal all, @browser.open(LinkButtons.parse(number).last, viewer: ME, text: all.text)
+        second = @browser.open("every.#{seen}:0:1", viewer: ME, text: nil)
+        assert_equal ["⬅ Categories"], labels(second).last
+      end
+      refute_includes labels(@browser.recent(user_id: nil, viewer: ME, seen: "u")).flatten, "⬅ Categories"
+    end
+
+    # "All" is only there when it shows more than the one button below it.
+    def test_all_needs_more_than_one_button
+      with_revisits
+      @store.items = [item("Dune", "Movies", %w[Sci-Fi Space], ME), item("Heat", "Movies", %w[Sci-Fi Mars], FRIEND),
+                      item("Alien", "Movies", %w[Sci-Fi Space], ME)].each.with_index(1) { |link, number| link.id = format("%032x", number) }
+      page = lambda do |*path, person: nil, seen: nil| # without the row to go back
+        browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users, revisits: @revisits)
+        view = path.empty? ? browser.categories(user_id: person, viewer: ME, seen: seen) : browser.branch(path, user_id: person, viewer: ME, seen: seen)
+        labels(view).flatten.grep_v(/⬅/)
+      end
+      assert_equal ["Sci-Fi (3)"], page.("Movies")
+      assert_equal ["All (3)", "Space (2)", "Mars (1)"].sort, page.("Movies", "Sci-Fi").sort # level 3
+      assert_equal ["Space (2)"], page.("Movies", "Sci-Fi", person: ME)
+      assert_equal ["Space (1)"], page.("Movies", "Sci-Fi", seen: "w") # only 1 is done
+      assert_equal ["Movies (2)"], page.(seen: "u")
+
+      @store.items << item("Best of 2026", "Movies", nil, ME).tap { |link| link.id = format("%032x", 4) }
+      assert_equal ["All (4)", "Sci-Fi (3)", "Only here (1)"], page.("Movies")
+      assert_equal ["Sci-Fi (1)"], page.("Movies", person: FRIEND)
+      @store.items << item("Appam", "Recipes", nil, ME).tap { |link| link.id = format("%032x", 5) }
+      assert_equal ["All (4)", "Movies (3)", "Recipes (1)"], page.(seen: "u")
+    end
+
+    # Opens everything that can be reached from the categories, down to the 4th level.
+    def test_every_page_behind_the_categories_has_a_way_back
+      with_revisits
+      deep = %w[Tech AI Agents Tools]
+      paths = [["Movies"], *(1..4).map { |size| deep.first(size) }]
+      @store.items = paths.flat_map { |path| [path] * 12 }.map.with_index(1) do |path, number|
+        NotionStore::Item.new(id: format("%032x", number), title: "Link #{number}", url: "https://example.com", path: path, saved_by_id: ME)
+      end
+      @store.items.each_slice(3) { |link, *| @revisits.add("d#{link.id}", chat_id: ME, due: nil, link_id: link.id, status: "Done") }
+      browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users, revisits: @revisits)
+      [nil, "u", "w"].product([nil, ME, FRIEND]).each do |seen, person| # the friend has no links: empty pages
+        start = browser.categories(user_id: person, viewer: ME, seen: seen)
+        waiting = [["cats", start]] + paths.map { |path| ["", browser.branch(path, user_id: person, viewer: ME, seen: seen)] }
+        opened = {}
+        until waiting.empty?
+          data, view = waiting.shift
+          assert_equal start, tap(view, "⬅ Categories", browser: browser), "#{data} #{seen}" unless data.start_with?("cats")
+          view.rows.flatten.each do |button|
+            assert_operator button[:callback_data].bytesize, :<=, 64
+            next if button[:callback_data].start_with?("i:") || opened[button[:callback_data]]
+
+            opened[button[:callback_data]] = true
+            waiting << [button[:callback_data], browser.open(button[:callback_data], viewer: ME, text: view.text)]
+          end
+        end
+        assert_operator opened.size, :>, 15 if person != FRIEND
+      end
+      assert_equal ["⬅ Agents", "⬅ Categories"], labels(browser.links(deep, user_id: nil, viewer: ME)).last
     end
 
     # The buttons "👀 Unwatched" and "✅ Watched" under older messages

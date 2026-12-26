@@ -559,7 +559,7 @@ module KalavaraStash
       press(due)
       say("/todo")
       assert_includes last_text, "👀 To do: Categories"
-      assert_equal ["All (1)", "Recipes (1)"], buttons(@api.sent.last).keys
+      assert_equal ["Recipes (1)"], buttons(@api.sent.last).keys
 
       press("r:done:-:#{@revisits.rows.first.id}")
       say("/todo")
@@ -568,7 +568,7 @@ module KalavaraStash
       assert_includes last_text, "✅ Done: Recipes > Breakfast"
       assert_includes last_text, "1️⃣ Appam"
       say("/todo", from: FRIEND) # not done for my friend
-      assert_includes buttons(@api.sent.last), "All (1)"
+      assert_includes buttons(@api.sent.last), "Recipes (1)"
       say("/done @Nobody")
       assert_includes last_text, "I don't know @Nobody"
     end

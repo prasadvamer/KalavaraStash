@@ -409,7 +409,7 @@ module KalavaraStash
       assert_equal 7, @api.edited.last[:message_id]
       assert_includes @api.edited.last[:text], "30 days"
       @handler.handle(incoming("/categories recipes")) # Desserts had one link, so it is gone
-      assert_equal ["All (1)", "Break Fast (1)", "⬅ Categories"], inline_labels
+      assert_equal ["Break Fast (1)", "⬅ Categories"], inline_labels
 
       press("yes:#{PLAIN_ID}") # pressed twice
       assert_equal "This link is already deleted.", @api.edited.last[:text]
@@ -570,7 +570,7 @@ module KalavaraStash
       assert_equal ["Recipes (1)"], inline_labels
       press(button_data(@api.sent.last).first)
       data = button_data(@api.edited.last)
-      press(data[1])
+      press(data.first)
       assert_equal [:in_branch, "Recipes", "Desserts", nil], @store.calls.last
       assert_includes @api.edited.last[:text], "1️⃣ Payasam — PersonA"
       assert_equal 1, @api.sent.size
@@ -623,7 +623,7 @@ module KalavaraStash
       assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
 
       typed = answer_to("/categories recipes desserts mine")
-      press(button_data(@api.edited.last)[1])
+      press(button_data(@api.edited.last).first)
       assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
     end
 
@@ -640,7 +640,7 @@ module KalavaraStash
       assert_equal ["Recipes (1)"], inline_labels
       say("/categories Recipes Soups")
       assert @api.last_text.start_with?("No sub-category \"Soups\" in Recipes.\n\nRecipes (everyone)")
-      assert_equal ["All (1)", "Desserts (1)", "⬅ Categories"], inline_labels
+      assert_equal ["Desserts (1)", "⬅ Categories"], inline_labels
     end
 
     def test_command_menu

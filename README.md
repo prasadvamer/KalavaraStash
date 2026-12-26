@@ -142,7 +142,7 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 ```
 
 - **🕒 Recent:** the latest links.
-- **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, **Only here** the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
+- **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, and is only there when there is more than one button to choose from. **Only here** shows the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
 - **🔍 Search:** the bot asks for a word. Your next message is the search, not a text to save. If you send a link instead, the bot saves it as usual.
 - **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until you choose again or send `/start`.
 - **👁 All**, **👀 To do** or **✅ Done:** one button that shows which links the lists have now. Each tap goes to the next one, see [To do and done](#to-do-and-done). It is only there with the database for revisits.

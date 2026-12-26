@@ -22,8 +22,9 @@ module KalavaraStash
 
     PAGE_SIZE = 10
     # subs: open a branch, list: all links in it, only: the links that are in no deeper branch
+    # new: the latest links, every: the same, but opened from the categories
     # ".u" or ".w" behind it: see "seen" above
-    BUTTON = /\A(?:(cats|new|find)|(subs|list|only):(\h{8}))(?:\.([uw]))?:(\d{1,20}):(\d{1,4})\z/
+    BUTTON = /\A(?:(cats|new|every|find)|(subs|list|only):(\h{8}))(?:\.([uw]))?:(\d{1,20}):(\d{1,4})\z/
 
     # The two groups: the keys of their names, and of the text when nothing is in them
     SEEN = { "u" => "keyboard.to_do", "w" => "keyboard.done" }.freeze
@@ -63,7 +64,7 @@ module KalavaraStash
 
       case page_kind
       when "cats" then categories(**pages)
-      when "new" then recent(done: done, without: without, **pages)
+      when "new", "every" then recent(done: done, without: without, from_categories: page_kind == "every", **pages)
       when "find"
         heading = Texts.pattern("lists.heading", last: :whose, title: "lists.search")
         word = text.to_s.match(heading)&.[](:word)
@@ -77,9 +78,9 @@ module KalavaraStash
       return View.new(Texts["lists.nothing_saved"], []) if @taxonomy.empty?
 
       groups = by_seen(user_id, viewer) if seen
-      view = choices(heading(Texts["lists.categories"], user_id, viewer, seen),
-                     branch_buttons(tree_of(user_id, groups, seen), [], user_id, seen), target("cats", nil, seen), user_id, page, seen)
-      view.rows.unshift([button(Texts["list_buttons.all", count: groups[seen].size], target("new", nil, seen), user_id)]) if seen && groups[seen].any?
+      buttons = branch_buttons(tree_of(user_id, groups, seen), [], user_id, seen)
+      view = choices(heading(Texts["lists.categories"], user_id, viewer, seen), buttons, target("cats", nil, seen), user_id, page, seen)
+      view.rows.unshift([button(Texts["list_buttons.all", count: groups[seen].size], target("every", nil, seen), user_id)]) if seen && buttons.size > 1
       view
     end
 
@@ -94,15 +95,19 @@ module KalavaraStash
       direct = tree.direct(path)
       buttons << button(Texts["list_buttons.only_here", count: direct], target("only", path, seen), user_id) if direct.positive?
       view = choices(heading(Taxonomy.text(path), user_id, viewer, seen), buttons, target("subs", path, seen), user_id, page, seen)
-      view.rows.unshift([button(Texts["list_buttons.all", count: tree.total(path)], target("list", path, seen), user_id)]) if buttons.any?
+      # With only one button, "All" would show the same links.
+      view.rows.unshift([button(Texts["list_buttons.all", count: tree.total(path)], target("list", path, seen), user_id)]) if buttons.size > 1
       view.rows << back(path, user_id, seen)
       view
     end
 
     # --- Links ---
 
-    def recent(user_id:, viewer:, page: 0, seen: nil, done: nil, without: nil)
-      results(Texts["lists.latest"], "new", user_id, viewer, page, seen: seen, done: done, without: without) { |options| @store.latest(**options) }
+    # from_categories: true for "All" on the page with the categories, to have a way back
+    def recent(user_id:, viewer:, page: 0, seen: nil, done: nil, without: nil, from_categories: false)
+      view = results(Texts["lists.latest"], from_categories ? "every" : "new", user_id, viewer, page, seen: seen, done: done, without: without) { |options| @store.latest(**options) }
+      view.rows << [back_to_categories(user_id, seen)] if from_categories
+      view
     end
 
     def search(word, user_id:, viewer:, page: 0, seen: nil, done: nil, without: nil)
