@@ -53,7 +53,7 @@ module KalavaraStash
 
     def press_revisit_button(query, action, argument, id)
       chat_id = query.message.chat.id
-      return reply(chat_id, Texts["revisits.not_set_up"]) unless @revisits
+      return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
       case action
       when "open", "save", "pick", "ask" then press_link_button(query, action, argument, id)
@@ -65,14 +65,14 @@ module KalavaraStash
     # "✅ 1️⃣" under the unwatched links. page: the list to show again, now without this link.
     def press_watched_button(query, link_id, page)
       chat_id = query.message.chat.id
-      return reply(chat_id, Texts["revisits.not_set_up"]) unless @revisits
+      return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
       item = @store.find(link_id)
-      return reply(chat_id, Texts["delete.already_deleted"]) unless item
+      return reply(chat_id, Texts["delete.already_deleted"], temporary: :error) unless item
 
       @revisits.mark_done(link_id: item.id, title: short_title(item), chat_id: query.from.id)
       view = @browser.open(page, viewer: query.from.id, text: nil, done: item.id)
-      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu)
+      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu, temporary: :error)
     end
 
     # Buttons that belong to a link. Everybody can have a revisit for every link, but
@@ -80,10 +80,10 @@ module KalavaraStash
     def press_link_button(query, action, choice, link_id)
       chat_id = query.message.chat.id
       # Old messages keep their buttons, also after the feature was turned off.
-      return reply(chat_id, Texts["revisits.test_off"]) if choice == "test" && !@test_revisit_minutes
+      return reply(chat_id, Texts["revisits.test_off"], temporary: :error) if choice == "test" && !@test_revisit_minutes
 
       item = @store.find(link_id)
-      return reply(chat_id, Texts["delete.already_deleted"]) unless item
+      return reply(chat_id, Texts["delete.already_deleted"], temporary: :error) unless item
 
       not_mine = item.saved_by_id != query.from.id
       return ask_when(chat_id, item) if action == "ask" || (not_mine && %w[open save].include?(action))
@@ -94,7 +94,8 @@ module KalavaraStash
 
     def ask_when(chat_id, item)
       reply(chat_id, Texts["revisits.ask", title: short_title(item)],
-            reply_markup: { inline_keyboard: RevisitButtons.choices("pick", item.id, test_minutes: @test_revisit_minutes) })
+            reply_markup: { inline_keyboard: RevisitButtons.choices("pick", item.id, test_minutes: @test_revisit_minutes) },
+            temporary: :list)
     end
 
     # place: the link, and the message with the buttons that were pressed
@@ -115,13 +116,15 @@ module KalavaraStash
       @revisits.set(link_id: place[:item].id, title: short_title(place[:item]), chat_id: user_id, due: due,
                      status: RevisitSchedule::TEST)
       show_choice(chat_id, place, due.to_date)
-      reply(chat_id, Texts["revisits.test_set", from: due.strftime(Texts["dates.clock"]), to: (due + 60).strftime(Texts["dates.clock"])])
+      reply(chat_id, Texts["revisits.test_set", from: due.strftime(Texts["dates.clock"]), to: (due + 60).strftime(Texts["dates.clock"])],
+            temporary: :result)
     end
 
     def show_choice(chat_id, place, due)
       return edit_buttons(chat_id, place[:message_id], RevisitButtons.for_saved(place[:item].id, due)) if place[:action] == "save"
 
-      edit(chat_id, place[:message_id], due ? revisit_set(place[:item], due) : Texts["revisits.none", title: short_title(place[:item])])
+      edit(chat_id, place[:message_id], due ? revisit_set(place[:item], due) : Texts["revisits.none", title: short_title(place[:item])],
+           temporary: :result)
     end
 
     def revisit_set(item, due) = Texts["revisits.set", title: short_title(item), when: RevisitSchedule.describe(due, now)]
@@ -137,7 +140,8 @@ module KalavaraStash
       @fixing.delete([chat_id, user_id])
       @asked_date[[chat_id, user_id]] = place
       reply(chat_id, Texts["revisits.ask_date", examples: Texts["revisits.examples"]],
-            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: Texts["revisits.placeholder"] })
+            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: Texts["revisits.placeholder"] },
+            temporary: :list, on_delete: forget(@asked_date, [chat_id, user_id]))
     end
 
     # Returns false when the message is not an answer but a new link.
@@ -146,12 +150,14 @@ module KalavaraStash
 
       due = RevisitDates.parse(text, today: today)
       if due.nil? || RevisitSchedule.first_status(due, now).nil?
-        @asked_date[[chat_id, message.from.id]] = place # ask again
-        reply(chat_id, due ? Texts["revisits.too_late"] : Texts["revisits.unclear_date", examples: Texts["revisits.examples"]])
+        @asked_date[[chat_id, message.from.id]] = place.dup # ask again
+        @auto_delete&.restart(chat_id, place[:message_id]) # it shows the date in the end
+        reply(chat_id, due ? Texts["revisits.too_late"] : Texts["revisits.unclear_date", examples: Texts["revisits.examples"]],
+              temporary: :list, on_delete: forget(@asked_date, [chat_id, message.from.id]))
       else
         set_revisit(message.from.id, place[:item].id, short_title(place[:item]), due)
         show_choice(chat_id, place, due)
-        reply(chat_id, revisit_set(place[:item], due))
+        reply(chat_id, revisit_set(place[:item], due), temporary: :result)
       end
       true
     end
@@ -162,7 +168,7 @@ module KalavaraStash
       chat_id = query.message.chat.id
       message_id = query.message.message_id
       revisit = @revisits.find(id)
-      return reply(chat_id, Texts["revisits.gone"]) unless revisit && revisit.chat_id == query.from.id
+      return reply(chat_id, Texts["revisits.gone"], temporary: :error) unless revisit && revisit.chat_id == query.from.id
 
       case action
       when "done"
@@ -206,7 +212,7 @@ module KalavaraStash
     # --- /revisits ---
 
     def show_revisits(chat_id, user_id)
-      return reply(chat_id, Texts["revisits.not_set_up"]) unless @revisits
+      return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
       show_page(chat_id, revisits_page(user_id))
     end

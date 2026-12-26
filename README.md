@@ -144,7 +144,7 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 - **🕒 Recent:** the latest links.
 - **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, **Only here** the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
 - **🔍 Search:** the bot asks for a word. Your next message is the search, not a text to save. If you send a link instead, the bot saves it as usual.
-- **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until the bot's next message.
+- **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until you choose again or send `/start`.
 
 Under a list of links there are more buttons:
 
@@ -290,8 +290,31 @@ The file `config/features.yml` contains the settings of some features. It is par
 | `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
 | `web_search` | `true` | `true` looks up links and texts on the web when that helps, see [Web search](#web-search). It also needs `TAVILY_API_KEY` |
 | `tailored_mode` | `true` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
+| `auto_delete` | `true` | `true` deletes temporary messages, see [Auto-delete](#auto-delete) |
+| `keep_error_seconds` | `3` | How long errors stay |
+| `keep_result_seconds` | `10` | How long short confirmations and your commands stay |
+| `keep_list_seconds` | `20` | How long lists, questions and the help stay when nobody taps them |
 
 On Render, commit and push the change instead.
+
+### Auto-delete
+
+With `auto_delete: true` the chat stays clean. The times are whole numbers of seconds, from 1 to 169200 (47 hours). With another value, the bot uses 20 (errors), 60 (results) or 120 (lists) and writes a warning to the log.
+
+| Message | Time |
+|---|---|
+| Errors, such as an unknown command. The start of each one is also in the log | `keep_error_seconds` |
+| Short confirmations, such as "Deleted" or "Revisit set", and the answer of `/ai` | `keep_result_seconds` |
+| Your commands and taps on the buttons at the bottom, after their work has ended. When it failed, they stay | `keep_result_seconds` |
+| Lists, and questions such as "Delete?" or "What should I search for?". Each tap starts the time again | `keep_list_seconds` |
+| The answers of `/start`, `/help` and `/myid`, and the message about whose links you see | `keep_list_seconds` |
+
+Everything else stays: the links and texts that you send, "Saved" messages, revisits, the result of `/reclassify`, the question what a link is about, and suggestions to change the category tree.
+
+- When a question disappears, the bot does not wait for its answer any more. Your next text is saved as usual.
+- `/start`, `/help` and the message about whose links you see bring the buttons at the bottom. Telegram can hide the buttons when that message disappears. Send `/start` to see them again, or type the commands.
+- The times are only in memory. Messages that wait while the bot restarts stay in the chat.
+- In a group, the bot can delete your commands only when it is an admin that may delete messages.
 
 ## Texts
 
@@ -354,6 +377,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/telegram/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
 | `lib/kalavara_stash/telegram/bottom_keyboard.rb` | The buttons at the bottom of the chat |
 | `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with categories and links, and their buttons |
+| `lib/kalavara_stash/telegram/auto_delete.rb` | Deletes temporary messages after some time |
 | `lib/kalavara_stash/telegram/numbers.rb` | The coloured numbers in lists and on buttons |
 | `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |
 | `lib/kalavara_stash/telegram/fix_actions.rb`, `lib/kalavara_stash/telegram/fix_button.rb` | Correct a saved link (part of the message handler) |

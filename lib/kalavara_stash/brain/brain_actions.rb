@@ -63,7 +63,8 @@ module KalavaraStash
 
     # --- Merging, moving and splitting branches ---
 
-    # Nothing moves here: the user decides with the buttons. We ask once (until a restart).
+    # Nothing moves here: the user decides with the buttons. We ask once (until a restart), so
+    # the question stays until somebody answers it.
     def suggest_change(chat_id, answer)
       change = move_from(answer) || split_from(answer)
       return unless change && @suggested.add?([change.from, change.to].sort)
@@ -102,15 +103,15 @@ module KalavaraStash
       message_id = query.message.message_id
       # Telegram sends very old messages without their text.
       change = ChangeButtons.read(query.message.respond_to?(:text) ? query.message.text : nil)
-      return edit(chat_id, message_id, Texts["tree.old_question"]) unless change
+      return edit(chat_id, message_id, Texts["tree.old_question"], temporary: :error) unless change
       return refuse_change(chat_id, message_id, change) if choice == "no"
-      return reply(chat_id, Texts["sort.busy"]) if @sorting
-      return edit(chat_id, message_id, Texts["tree.old_question"]) unless still_possible?(change)
+      return reply(chat_id, Texts["sort.busy"], temporary: :error) if @sorting
+      return edit(chat_id, message_id, Texts["tree.old_question"], temporary: :error) unless still_possible?(change)
       return split_branch(chat_id, message_id, change) if change.kind == :split
 
       change_branch(change.from, change.to)
       from, to = [change.from, change.to].map { |path| Taxonomy.text(path) }
-      edit(chat_id, message_id, Texts[change.kind == :merge ? "tree.merged" : "tree.moved", from: from, to: to])
+      edit(chat_id, message_id, Texts[change.kind == :merge ? "tree.merged" : "tree.moved", from: from, to: to], temporary: :result)
     end
 
     def still_possible?(change)
@@ -127,7 +128,7 @@ module KalavaraStash
                 else "move it to \"#{Taxonomy.text(change.to)}\""
                 end
       remember_rule("Keep the branch \"#{from}\" as it is: do not #{refused}.")
-      edit(chat_id, message_id, Texts["tree.refused", branch: from])
+      edit(chat_id, message_id, Texts["tree.refused", branch: from], temporary: :result)
     end
 
     # When Notion fails in the middle, the question stays and "Yes" moves the rest.

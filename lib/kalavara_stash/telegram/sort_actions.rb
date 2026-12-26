@@ -27,18 +27,18 @@ module KalavaraStash
 
     # args: nothing, or the names of a branch
     def ask_to_sort(chat_id, args)
-      return reply(chat_id, Texts["sort.busy"]) if @sorting
+      return reply(chat_id, Texts["sort.busy"], temporary: :error) if @sorting
 
       path, rest = args.empty? ? [[], ""] : @taxonomy.split_query(args)
-      return reply(chat_id, Texts["sort.no_category", name: args]) if path.nil? || !rest.empty?
+      return reply(chat_id, Texts["sort.no_category", name: args], temporary: :error) if path.nil? || !rest.empty?
 
       items = @store.all_in(path)
-      return reply(chat_id, Texts["sort.no_links"]) if items.empty?
+      return reply(chat_id, Texts["sort.no_links"], temporary: :error) if items.empty?
 
       old = items.count { |item| !item.has_path }
       minutes = (items.size * (PAUSE + 5) / 60.0).ceil
       branch = path.empty? ? Texts["sort.everything"] : Taxonomy.text(path)
-      reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, minutes: minutes], reply_markup: sort_buttons(items.size, old))
+      reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, minutes: minutes], reply_markup: sort_buttons(items.size, old), temporary: :list)
     end
 
     # old: links that were never sorted into the tree with 4 levels
@@ -53,14 +53,14 @@ module KalavaraStash
     def press_sort_button(query, choice)
       chat_id = query.message.chat.id
       message_id = query.message.message_id
-      return edit(chat_id, message_id, Texts["sort.nothing_changed"]) if choice == "no"
-      return reply(chat_id, Texts["sort.busy"]) if @sorting
+      return edit(chat_id, message_id, Texts["sort.nothing_changed"], temporary: :result) if choice == "no"
+      return reply(chat_id, Texts["sort.busy"], temporary: :error) if @sorting
 
       # Telegram sends very old messages without their text.
       text = query.message.text if query.message.respond_to?(:text)
       name = text.to_s.match(Texts.pattern("sort.ask", last: :branch))&.[](:branch)
       path = name == Texts["sort.everything"] ? [] : Taxonomy.path(name)
-      return edit(chat_id, message_id, Texts["tree.old_question"]) if name.nil? || (path.any? && !@taxonomy.branch?(path))
+      return edit(chat_id, message_id, Texts["tree.old_question"], temporary: :error) if name.nil? || (path.any? && !@taxonomy.branch?(path))
 
       items = @store.all_in(path)
       items = items.reject(&:has_path) if choice == "new"
@@ -151,7 +151,7 @@ module KalavaraStash
       @background.call do
         counts, problem = sort_each(items, show_progress, work)
         @logger.info("#{title}: #{counts}#{" (#{problem})" if problem}")
-        edit(chat_id, message_id, Texts[problem ? "sort.stopped" : "sort.finished", title: title])
+        edit(chat_id, message_id, Texts[problem ? "sort.stopped" : "sort.finished", title: title], temporary: :result)
         reply(chat_id, sort_summary(counts, items.size, problem))
       rescue StandardError => e
         @logger.error("Sorting: #{e.class} at #{e.backtrace&.first}") # the message can contain the bot token

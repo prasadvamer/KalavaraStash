@@ -44,6 +44,32 @@ module KalavaraStash
       end
     end
 
+    def test_auto_delete_is_off_unless_turned_on
+      assert load("auto_delete: true").auto_delete?
+      ["", "auto_delete:", "auto_delete: false", "auto_delete: maybe"].each { |text| refute load(text).auto_delete?, text }
+    end
+
+    def test_keep_seconds
+      features = load("keep_error_seconds: 5\nkeep_result_seconds: 6\nkeep_list_seconds: 169200")
+      assert_equal({ error: 5, result: 6, list: 169_200 }, features.keep_seconds)
+      assert_empty features.warnings
+    end
+
+    def test_missing_keep_seconds_are_the_defaults
+      ["", "keep_error_seconds:"].each do |text|
+        assert_equal({ error: 20, result: 60, list: 120 }, load(text).keep_seconds, text)
+        assert_empty load(text).warnings, text
+      end
+    end
+
+    def test_wrong_keep_seconds_are_the_defaults_with_a_warning
+      %w[0 -5 1.5 soon 169201].each do |value|
+        features = load("keep_result_seconds: #{value}\nkeep_list_seconds: 9")
+        assert_equal({ error: 20, result: 60, list: 9 }, features.keep_seconds, value)
+        assert_equal ["keep_result_seconds in features.yml must be a whole number from 1 to 169200. Using 60."], features.warnings, value
+      end
+    end
+
     def test_a_broken_file_is_explained
       ["test_revisit_button: [", "just text"].each { |text| assert_raises(Features::Error, text) { load(text) } }
     end

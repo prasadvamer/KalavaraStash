@@ -17,3 +17,12 @@ tailored_mode: true
 # Looks up on the web what a link or a text is about, when the AI needs to know more to sort
 # it. It also needs TAVILY_API_KEY in .env. Without the key nothing is searched.
 web_search: true
+
+# Deletes temporary messages after some time, so that the chat stays clean: commands, errors,
+# short confirmations, lists, questions and the help. Saved links and revisits always stay.
+auto_delete: true
+
+# How long these messages stay, in seconds. Whole numbers from 1 to 169200 (47 hours).
+keep_error_seconds: 3 # errors. They are also in the log
+keep_result_seconds: 10 # short confirmations such as "Deleted", and the command that you sent
+keep_list_seconds: 20 # lists, questions and the help, when nobody taps them. Each tap starts the time again

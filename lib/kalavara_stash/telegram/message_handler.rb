@@ -47,9 +47,10 @@ module KalavaraStash
     # background: runs a block in another thread. The tests run it at once.
     # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
+    # auto_delete: an AutoDelete, or nil when every message stays in the chat.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
-                   brain: nil, web_search: nil, last_error: LastError.new,
+                   brain: nil, web_search: nil, last_error: LastError.new, auto_delete: nil,
                    background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
       @store = store
@@ -67,6 +68,7 @@ module KalavaraStash
                            logger: logger, clock: clock)
       @background = background
       @pause = pause
+      @auto_delete = auto_delete
       @sorting = false # true while saved links are sorted again
       @learning = Mutex.new # one guide at a time
       @suggested = Set.new # changes of the tree that we already asked about
@@ -132,7 +134,7 @@ module KalavaraStash
       command, args = parse_command(text)
 
       # /myid works for everybody, so that you can find your id during setup.
-      return reply(chat_id, Texts["general.my_id", id: message.from.id]) if command == "/myid"
+      return finish(message) { reply(chat_id, Texts["general.my_id", id: message.from.id], temporary: :list) } if command == "/myid"
 
       # Everybody else stops here: no AI call, no Notion call.
       unless @users.allowed?(message.from.id)
@@ -145,17 +147,24 @@ module KalavaraStash
       search_options = @searching.delete(chat_id)
       asked_date = @asked_date.delete([chat_id, message.from.id])
       fixing = @fixing.delete([chat_id, message.from.id])
-      return ask_to_delete_reply(chat_id, message) if command == "/delete"
-      return run_command(chat_id, message.from.id, command, args) if command
+      return finish(message) { ask_to_delete_reply(chat_id, message) } if command == "/delete"
+      return finish(message) { run_command(chat_id, message.from.id, command, args) } if command
       page = BottomKeyboard.page(text)
-      return press_bottom_button(chat_id, message.from.id, page) if page
+      return finish(message) { press_bottom_button(chat_id, message.from.id, page) } if page
 
       scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
-      return choose_scope(chat_id, message.from.id, scopes[text]) if scopes.key?(text)
+      return finish(message) { choose_scope(chat_id, message.from.id, scopes[text]) } if scopes.key?(text)
       return if asked_date && answer_date(chat_id, message, text, asked_date)
       return if fixing && answer_fix(chat_id, message, text, fixing)
 
       handle_text(chat_id, message, text, search_options)
+    end
+
+    # Does the work for a command or a button at the bottom. The message of the user is
+    # temporary too, but it stays when the work failed.
+    def finish(message)
+      yield
+      @auto_delete&.add(message.chat.id, message.message_id, :result)
     end
 
     # context: what we were doing, for the log ("a message from PersonA (111)")
@@ -163,15 +172,15 @@ module KalavaraStash
       yield
     rescue Scope::Error => e
       @logger.debug("Could not read the scope: #{e.message}")
-      reply(chat_id, e.message)
+      reply(chat_id, e.message, temporary: :error)
     rescue NotionStore::Error => e
       @logger.error("Notion error while handling #{context}: #{e.message}")
-      reply(chat_id, Texts["general.notion_problem", problem: e.message])
+      reply(chat_id, Texts["general.notion_problem", problem: e.message], temporary: :error)
     rescue StandardError => e
       # Log only the class and place: the message of some errors contains the bot token.
       @logger.error("#{e.class} while handling #{context}, at #{e.backtrace&.first}")
       Log.our_lines(e).drop(1).each { |line| @logger.debug("    from #{line}") }
-      reply(chat_id, Texts["general.error"])
+      reply(chat_id, Texts["general.error"], temporary: :error)
     end
 
     # "/categories@MyBot Food" -> ["/categories", "Food"]. Returns nil for normal text.
@@ -184,11 +193,11 @@ module KalavaraStash
 
     def run_command(chat_id, user_id, command, args)
       case command
-      when "/start" then reply(chat_id, start(user_id))
-      when "/help" then reply(chat_id, help(user_id))
+      when "/start" then reply(chat_id, start(user_id), temporary: :list, keyboard: true)
+      when "/help" then reply(chat_id, help(user_id), temporary: :list, keyboard: true)
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
-        reply(chat_id, @status.text)
+        reply(chat_id, @status.text, temporary: :result)
       when "/categories", "/recent", "/search", "/unwatched", "/watched" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
@@ -198,8 +207,8 @@ module KalavaraStash
         @users.learn(items)
         @brain&.reload
         @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} categories")
-        reply(chat_id, Texts["general.refreshed", categories: @taxonomy.size, guides: @brain&.guides&.size, rules: @brain&.rules&.size])
-      else reply(chat_id, Texts["general.unknown_command"])
+        reply(chat_id, Texts["general.refreshed", categories: @taxonomy.size, guides: @brain&.guides&.size, rules: @brain&.rules&.size], temporary: :result)
+      else reply(chat_id, Texts["general.unknown_command"], temporary: :error)
       end
     end
 
@@ -239,7 +248,7 @@ module KalavaraStash
 
       url ||= @pending[chat_id]
       return save_text(chat_id, message, found.note, note, due) if url.nil?
-      return reply(chat_id, Texts["general.nothing_to_save"]) if found.note.empty?
+      return reply(chat_id, Texts["general.nothing_to_save"], temporary: :error) if found.note.empty?
 
       @logger.debug("Note for the link I asked about: #{Log.preview(url, 80)}")
 
@@ -251,7 +260,7 @@ module KalavaraStash
     # line: the message in one line. note, due: the same without a revisit, and its day.
     def save_text(chat_id, message, line, note, due)
       # Photos and files are not saved, so their caption alone is not worth much.
-      return reply(chat_id, Texts["general.nothing_to_save"]) if message.text.nil? || note.empty?
+      return reply(chat_id, Texts["general.nothing_to_save"], temporary: :error) if message.text.nil? || note.empty?
       return reply(chat_id, Texts["keyboard.old"]) if BottomKeyboard.old_label?(message.text)
 
       text = note == line ? message.text.strip : note # with its line breaks, when nothing was cut out
@@ -310,6 +319,7 @@ module KalavaraStash
       learn_in_background(chat_id, path, result)
     end
 
+    # This question stays: it is the only place where the link is after a restart.
     def ask_for_note(chat_id, url)
       @pending[chat_id] = url
       # In a group, force_reply makes sure that the answer reaches us. In a private chat
@@ -402,6 +412,7 @@ module KalavaraStash
 
       chat_id = query.message.chat.id
       message_id = query.message.message_id
+      @auto_delete&.restart(chat_id, message_id)
       return if query.data == "none" # the person who is already selected
 
       revisit_button = RevisitButtons.parse(query.data)
@@ -423,7 +434,7 @@ module KalavaraStash
       case action
       when "ask" then ask_to_delete(chat_id, query.from.id, page_id)
       when "yes" then delete(chat_id, message_id, query.from.id, page_id)
-      when "no" then edit(chat_id, message_id, Texts["delete.kept"])
+      when "no" then edit(chat_id, message_id, Texts["delete.kept"], temporary: :result)
       else open_page(chat_id, query)
       end
     end
@@ -432,7 +443,7 @@ module KalavaraStash
       # Telegram sends very old messages without their text.
       text = query.message.text if query.message.respond_to?(:text)
       view = @browser.open(query.data, viewer: query.from.id, text: text)
-      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu)
+      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu, temporary: :error)
     end
 
     def old_menu = Texts["lists.old_menu", button: Texts["keyboard.categories"]]
@@ -442,27 +453,27 @@ module KalavaraStash
       page_id = DeleteButtons.page_id_from(message.reply_to_message)
       return ask_to_delete(chat_id, message.from.id, page_id) if page_id
 
-      reply(chat_id, Texts["delete.how"])
+      reply(chat_id, Texts["delete.how"], temporary: :error)
     end
 
     def ask_to_delete(chat_id, user_id, page_id)
       item = @store.find(page_id)
-      return reply(chat_id, Texts["delete.already_deleted"]) unless item
-      return reply(chat_id, not_yours(item)) unless item.saved_by_id == user_id
+      return reply(chat_id, Texts["delete.already_deleted"], temporary: :error) unless item
+      return reply(chat_id, not_yours(item), temporary: :error) unless item.saved_by_id == user_id
 
-      reply(chat_id, Texts["delete.ask", title: short_title(item)], reply_markup: DeleteButtons.confirm(page_id))
+      reply(chat_id, Texts["delete.ask", title: short_title(item)], reply_markup: DeleteButtons.confirm(page_id), temporary: :list)
     end
 
     # We check the owner again: in a group, somebody else can press "Yes".
     def delete(chat_id, message_id, user_id, page_id)
       item = @store.find(page_id)
-      return edit(chat_id, message_id, Texts["delete.already_deleted"]) unless item
-      return reply(chat_id, not_yours(item)) unless item.saved_by_id == user_id
+      return edit(chat_id, message_id, Texts["delete.already_deleted"], temporary: :error) unless item
+      return reply(chat_id, not_yours(item), temporary: :error) unless item.saved_by_id == user_id
 
       remove_revisit(user_id, page_id) if @revisits # first: Notion hides the relation to a deleted link
       @store.trash(page_id)
       @taxonomy.remove(item.path)
-      edit(chat_id, message_id, Texts["delete.done", title: short_title(item)])
+      edit(chat_id, message_id, Texts["delete.done", title: short_title(item)], temporary: :result)
     end
 
     def not_yours(item) = Texts["delete.not_yours", name: @users.name(item.saved_by_id)]
@@ -478,11 +489,14 @@ module KalavaraStash
     end
 
     # Replaces the text and the buttons of one of our messages.
-    def edit(chat_id, message_id, text, reply_markup: nil)
+    # temporary: see #reply. Without it the message stays, also when it was temporary before.
+    def edit(chat_id, message_id, text, reply_markup: nil, temporary: nil)
       options = { reply_markup: reply_markup }.compact
       @api.edit_message_text(chat_id: chat_id, message_id: message_id, text: text,
                              link_preview_options: { is_disabled: true }, **options)
       @logger.debug("→ Edited message #{message_id}: #{Log.preview(text)}")
+      temporary ? expire(chat_id, message_id, temporary) : @auto_delete&.keep(chat_id, message_id)
+      log_temporary_error(chat_id, text) if temporary == :error
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not edit a message (#{e.class})")
     end
@@ -497,7 +511,7 @@ module KalavaraStash
       case command
       when "/categories" then categories(chat_id, args, options)
       when "/unwatched", "/watched"
-        return reply(chat_id, Texts["revisits.not_set_up"]) unless @revisits
+        return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
         categories(chat_id, args, { **options, seen: command == "/watched" ? "w" : "u" })
       when "/recent" then show_page(chat_id, @browser.recent(**options))
@@ -507,19 +521,19 @@ module KalavaraStash
 
     # A button at the bottom of the chat. page: see BottomKeyboard::PAGES
     def press_bottom_button(chat_id, user_id, page)
-      page == "help" ? reply(chat_id, help(user_id)) : show(chat_id, user_id, "/#{page}", "")
+      page == "help" ? reply(chat_id, help(user_id), temporary: :list, keyboard: true) : show(chat_id, user_id, "/#{page}", "")
     end
 
-    # The reply also brings the keyboard with the dot in the right place.
     # whose: a user id, or nil for all
     def choose_scope(chat_id, user_id, whose)
-      word = Texts[chosen_scope(user_id) == whose ? "choice.already" : "choice.now"]
+      word = chosen_scope(user_id) == whose ? "choice.already" : "choice.now"
+      word = Texts[word]
       @chosen[user_id] = whose
       text = if whose.nil? then Texts[all_links, word: word]
              elsif whose == user_id then Texts["choice.mine", word: word]
              else Texts["choice.person", word: word, name: @users.name(whose)]
              end
-      reply(chat_id, text)
+      reply(chat_id, text, temporary: :list, keyboard: true) # with the dot in the right place
     end
 
     def all_links
@@ -545,7 +559,7 @@ module KalavaraStash
     def search(chat_id, word, options)
       if word.empty?
         @searching[chat_id] = options
-        return reply(chat_id, Texts["lists.ask_word"])
+        return reply(chat_id, Texts["lists.ask_word"], temporary: :list, on_delete: forget(@searching, chat_id))
       end
 
       show_page(chat_id, @browser.search(word.split.join(" ")[0, 100], **options))
@@ -556,9 +570,9 @@ module KalavaraStash
     def show_page(chat_id, view, message_id: nil, note: nil)
       text = [note, view.text].compact.join("\n\n")
       buttons = { inline_keyboard: view.rows } if view.rows.any?
-      return reply(chat_id, text, reply_markup: buttons) if message_id.nil? || text.size > MESSAGE_LIMIT
+      return reply(chat_id, text, reply_markup: buttons, temporary: :list) if message_id.nil? || text.size > MESSAGE_LIMIT
 
-      edit(chat_id, message_id, text, reply_markup: buttons)
+      edit(chat_id, message_id, text, reply_markup: buttons, temporary: :list)
     end
 
     # --- Sending ---------------------------------------------------------------
@@ -566,16 +580,42 @@ module KalavaraStash
     # Plain text, cut into parts when it is longer than Telegram allows.
     # entities (links) belong to the first part, the buttons go under the last one.
     # A message without its own buttons brings the bottom keyboard up to date.
-    def reply(chat_id, text, entities: nil, reply_markup: nil)
+    # temporary: :error, :result or :list when the message may disappear, see AutoDelete.
+    # When in doubt, leave it out: then the message stays.
+    # on_delete: is called when a temporary message disappears.
+    # keyboard: true when a temporary message brings the bottom keyboard too. Telegram can hide
+    # the keyboard when that message is deleted, so the other temporary ones leave it alone.
+    def reply(chat_id, text, entities: nil, reply_markup: nil, temporary: nil, on_delete: nil, keyboard: false)
       reply_markup ||= bottom_keyboard(chat_id)
+      reply_markup = nil if @auto_delete && temporary && !keyboard && reply_markup&.key?(:keyboard)
       parts = text.scan(/.{1,#{MESSAGE_LIMIT}}(?:\n|\z)|.{1,#{MESSAGE_LIMIT}}/m)
       parts.each.with_index(1) do |part, number|
         options = { entities: (entities if number == 1), reply_markup: (reply_markup if number == parts.size) }.compact
-        @api.send_message(chat_id: chat_id, text: part, link_preview_options: { is_disabled: true }, **options)
+        sent = @api.send_message(chat_id: chat_id, text: part, link_preview_options: { is_disabled: true }, **options)
+        next unless @auto_delete && temporary
+
+        expire(chat_id, sent.message_id, temporary, on_delete: (on_delete if number == parts.size))
       end
       @logger.debug("→ Reply to #{chat_id}#{" in #{parts.size} parts" if parts.size > 1}: #{Log.preview(text)}")
+      log_temporary_error(chat_id, text) if temporary == :error
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not send a reply (#{e.class})")
+    end
+
+    def expire(chat_id, message_id, kind, on_delete: nil)
+      @auto_delete&.add(chat_id, message_id, kind, on_delete: on_delete)
+    end
+
+    # An error disappears from the chat, so the log needs it too.
+    def log_temporary_error(chat_id, text)
+      @logger.info("Error shown to #{chat_id}: #{Log.preview(text)}") if @auto_delete
+    end
+
+    # For on_delete of a question: when it disappears, the next message is not its answer any
+    # more. A newer question in the same place stays.
+    def forget(waiting, key)
+      value = waiting[key]
+      -> { waiting.delete(key) if waiting[key].equal?(value) }
     end
 
     # Only for private chats with allowed users. There the chat id is the user id.

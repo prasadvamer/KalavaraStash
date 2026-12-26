@@ -12,6 +12,7 @@ require_relative "lib/kalavara_stash/brain/brain"
 require_relative "lib/kalavara_stash/categorizer/categorizer"
 require_relative "lib/kalavara_stash/features"
 require_relative "lib/kalavara_stash/log"
+require_relative "lib/kalavara_stash/telegram/auto_delete"
 require_relative "lib/kalavara_stash/telegram/message_handler"
 require_relative "lib/kalavara_stash/links/metadata"
 require_relative "lib/kalavara_stash/links/web_search"
@@ -131,6 +132,13 @@ logger.info("Web search: #{if web_search then 'on'
                            else 'off (config/features.yml)'
                            end}")
 
+features.warnings.each { |warning| logger.warn(warning) }
+if features.auto_delete?
+  auto_delete = KalavaraStash::AutoDelete.new(api: bot.api, seconds: features.keep_seconds, logger: logger)
+  auto_delete.start
+end
+logger.info("Auto-delete: #{auto_delete ? features.keep_seconds.map { |kind, seconds| "#{kind} #{seconds}s" }.join(', ') : 'off'} (config/features.yml)")
+
 handler = KalavaraStash::MessageHandler.new(
   api: bot.api,
   store: store,
@@ -143,6 +151,7 @@ handler = KalavaraStash::MessageHandler.new(
   brain: brain,
   web_search: web_search,
   last_error: last_error,
+  auto_delete: auto_delete,
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 
