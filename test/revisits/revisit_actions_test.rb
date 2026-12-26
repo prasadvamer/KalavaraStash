@@ -48,6 +48,8 @@ module KalavaraStash
       def find(id) = @items.find { |item| item.id.delete("-") == id.delete("-") }
       def trash(id) = @items.delete(find(id))
       def latest(**) = @items
+      def in_branch(path, **) = @items.select { |item| item.path.first(path.size) == path }
+      def search(word, **) = @items.select { |item| item.title.include?(word) }
       def all(user_id: nil) = @items.select { |item| user_id.nil? || item.saved_by_id == user_id }
     end
 
@@ -260,7 +262,7 @@ module KalavaraStash
       press(save_link(from: FRIEND)["3 days"], from: FRIEND)
       say("/recent")
       tap("1️⃣")
-      assert_equal ["✅ Mark as watched", "⏰ Set a revisit", "⬅ Back to the list"], buttons(@api.edited.last).keys # no 🗑
+      assert_equal ["✅ Mark as done", "⏰ Set a revisit", "⬅ Back to the list"], buttons(@api.edited.last).keys # no 🗑
 
       tap("⏰ Set a revisit", @api.edited)
       assert_equal "When do you want to revisit \"Appam\"?", last_text
@@ -276,7 +278,7 @@ module KalavaraStash
       say("/recent")
       tap("1️⃣")
       assert_equal "#{last_text}\n\n#{LINE}\n👉 1️⃣ Appam", @api.edited.last[:text]
-      assert_equal ["✅ Mark as watched", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      assert_equal ["✅ Mark as done", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
       list = @api.sent.last
       tap("⬅ Back to the list", @api.edited)
       assert_equal list.values_at(:text, :reply_markup), @api.edited.last.values_at(:text, :reply_markup)
@@ -292,15 +294,15 @@ module KalavaraStash
       assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n⏰ Mon 21 Dec 2026")
       assert_includes buttons(@api.edited.last), "⏰ Move the revisit"
 
-      tap("✅ Mark as watched", @api.edited)
+      tap("✅ Mark as done", @api.edited)
       assert_equal %w[Done Done], @revisits.rows.map(&:status)
-      assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n✅ Watched")
+      assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n✅ Done")
       assert_equal 1, @api.edited.last[:text].scan(LINE).size # the old one was replaced
-      assert_equal ["👀 Mark as unwatched", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      assert_equal ["👀 Mark as to do", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
 
-      tap("👀 Mark as unwatched", @api.edited)
+      tap("👀 Mark as to do", @api.edited)
       assert_equal [[FRIEND, "2026-12-14", "Done"]], dues # the one of my friend stays
-      assert_includes buttons(@api.edited.last), "✅ Mark as watched"
+      assert_includes buttons(@api.edited.last), "✅ Mark as done"
     end
 
     def test_unwatched_keeps_a_revisit_that_is_still_to_come
@@ -316,8 +318,8 @@ module KalavaraStash
       say("/recent")
       tap("1️⃣")
       def @revisits.for_link(*) = []
-      tap("✅ Mark as watched", @api.edited)
-      assert_includes buttons(@api.edited.last), "👀 Mark as unwatched"
+      tap("✅ Mark as done", @api.edited)
+      assert_includes buttons(@api.edited.last), "👀 Mark as to do"
     end
 
     def test_delete_in_the_same_message
@@ -507,7 +509,7 @@ module KalavaraStash
       tap("⬅ Back to the list", @api.edited)
       assert_equal list[:text], @api.edited.last[:text]
       tap("1️⃣", @api.edited)
-      tap("✅ Mark as watched", @api.edited)
+      tap("✅ Mark as done", @api.edited)
       assert_equal "Done", @revisits.rows.first.status
       tap("⬅ Back to the list", @api.edited)
       assert_includes @api.edited.last[:text], "1️⃣ Old tool"
@@ -550,29 +552,120 @@ module KalavaraStash
       assert_includes buttons(@api.edited.last), "◀ Back"
     end
 
-    # --- /unwatched and /watched ---
+    # --- /todo and /done ---
 
     def test_done_moves_a_link_to_watched
       due = save_link["1 week"]
       press(due)
-      say("/unwatched")
-      assert_includes last_text, "👀 Unwatched: Categories"
-      assert_equal ["✓ 👀 Unwatched (1)", "✅ Watched (0)", "All (1)", "Recipes (1)"], buttons(@api.sent.last).keys
+      say("/todo")
+      assert_includes last_text, "👀 To do: Categories"
+      assert_equal ["All (1)", "Recipes (1)"], buttons(@api.sent.last).keys
 
       press("r:done:-:#{@revisits.rows.first.id}")
-      say("/unwatched")
-      assert_includes last_text, "nothing found"
-      say("/watched Recipes Breakfast")
-      assert_includes last_text, "✅ Watched: Recipes > Breakfast"
+      say("/todo")
+      assert_includes last_text, "nothing to do here"
+      say("/done Recipes Breakfast")
+      assert_includes last_text, "✅ Done: Recipes > Breakfast"
       assert_includes last_text, "1️⃣ Appam"
-      say("/unwatched", from: FRIEND) # not done for my friend
-      assert_includes buttons(@api.sent.last), "✓ 👀 Unwatched (1)"
-      say("/watched @Nobody")
+      say("/todo", from: FRIEND) # not done for my friend
+      assert_includes buttons(@api.sent.last), "All (1)"
+      say("/done @Nobody")
       assert_includes last_text, "I don't know @Nobody"
     end
 
+    # --- The button for all links, the ones to do and the done ones ---
+
+    def bottom_row = @api.sent.last[:reply_markup][:keyboard][1].map { |button| button[:text] }
+
+    # Two links: "Appam" is done, "Dune" is not.
+    def one_done_link
+      @store.items = [["Appam", LINK], ["Dune", LINK.tr("0", "9")]].map do |title, id|
+        NotionStore::Item.new(id: id, title: title, url: "https://example.com", path: %w[Recipes Breakfast], saved_by_id: ME)
+      end
+      @revisits.add(REVISIT, chat_id: ME, due: nil, link_id: LINK, status: "Done")
+      say("/refresh")
+    end
+
+    def listed = %w[Appam Dune].select { |title| last_text.include?("#{title} — ") }
+
+    def test_each_tap_goes_to_the_next_group
+      one_done_link
+      say("/start")
+      assert_equal ["● 👥 All", "○ 👤 Mine", "👁 All"], bottom_row
+      [["👁 All", "👀 Now showing only links to do.", "👀 To do", %w[Dune]],
+       ["👁 All", "👀 Now showing only links to do.", "👀 To do", %w[Dune]], # two quick taps are like one
+       ["👀 To do", "✅ Now showing only links that are done.", "✅ Done", %w[Appam]],
+       ["✅ Done", "👁 Now showing all links, to do and done.", "👁 All", %w[Appam Dune]]].each do |label, answer, next_label, titles|
+        say(label)
+        assert_equal answer, last_text
+        assert_equal next_label, bottom_row.last
+        ["🕒 Recent", "/recent", "/search a", "/categories Recipes Breakfast"].each do |list|
+          say(list)
+          expected = list.include?("search") ? titles & %w[Appam] : titles
+          assert_equal expected, listed, "#{next_label}, #{list}"
+        end
+      end
+      assert_empty @store.saved
+    end
+
+    def test_the_group_counts_for_the_search_button_and_the_categories
+      one_done_link
+      say("👀 To do") # now the done ones
+      say("🔍 Search")
+      say("a")
+      assert_equal %w[Appam], listed
+      say("🗂 Categories")
+      assert_includes last_text, "✅ Done: Categories"
+      assert_includes buttons(@api.sent.last), "Recipes (1)"
+    end
+
+    def test_the_group_and_the_commands_for_one_page
+      one_done_link
+      say("👁 All") # now the ones to do
+      say("/done Recipes Breakfast")
+      assert_equal %w[Appam], listed
+      say("🕒 Recent")
+      assert_equal %w[Dune], listed
+    end
+
+    def test_everyone_has_an_own_group
+      one_done_link
+      say("👁 All")
+      say("/help", from: FRIEND)
+      assert_equal "👁 All", bottom_row.last
+      say("🕒 Recent", from: FRIEND)
+      assert_equal %w[Appam Dune], listed
+    end
+
+    def test_the_help_explains_the_button
+      say("/help")
+      assert_includes last_text, "\n👁 All - tap it for only 👀 To do, tap again for only ✅ Done."
+    end
+
+    def test_the_place_of_the_button_in_tailored_mode
+      names = { ME => "Person A", FRIEND => "Person B", 4 => "Person C" }
+      { 2 => ["● 👤 Person A", "● 👤 Person B", "👁 All"], 3 => ["● 👥 All of us", "👁 All"] }.each do |count, row|
+        users = Users.new(allowed_ids: names.keys.first(count), names: names.first(count).to_h, tailored: true)
+        @handler.instance_variable_set(:@users, users)
+        say("/start")
+        assert_equal row, bottom_row
+      end
+    end
+
+    def test_the_older_names_of_the_commands_still_work
+      one_done_link
+      { "/unwatched" => "/todo", "/watched" => "/done" }.each do |old, new|
+        ["", " Recipes Breakfast", " mine"].each do |names|
+          say(new + names)
+          answer = @api.sent.last
+          say(old + names)
+          assert_equal answer, @api.sent.last, old + names
+        end
+      end
+    end
+
     def unwatched_list(from: ME)
-      say("/unwatched Recipes Breakfast", from: from)
+      say("/todo Recipes Breakfast", from: from)
       buttons(@api.sent.last)
     end
 
@@ -584,8 +677,7 @@ module KalavaraStash
       press(old_tick)
       assert_equal [[LINK, ME, nil, "Done", "Appam"]], @revisits.rows.map { |row| row.to_h.values_at(:link_id, :chat_id, :due, :status, :title) }
       assert_equal 7, @api.edited.last[:message_id]
-      assert_includes @api.edited.last[:text], "Recipes > Breakfast (everyone): nothing found."
-      assert_includes buttons(@api.edited.last), "✅ Watched (1)"
+      assert_includes @api.edited.last[:text], "Recipes > Breakfast (everyone): nothing to do here."
       assert_includes unwatched_list(from: FRIEND), "1️⃣" # only for me
 
       # A new revisit brings it back.
@@ -625,12 +717,17 @@ module KalavaraStash
       assert_equal ["🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
       press(buttons(@api.sent.last)["1️⃣"].sub("i:", "m:")) # an old page
       assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
-      %w[/revisits /unwatched /watched].each do |command|
+      %w[/revisits /todo /done].each do |command|
         say(command)
         assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
       end
       press("r:save:3d:#{PLAIN_LINK}")
       assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
+      say("👀 To do") # from an older keyboard
+      assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
+      say("/help")
+      assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_row
+      refute_includes last_text, "👁"
     end
   end
 end

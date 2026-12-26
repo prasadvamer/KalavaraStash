@@ -73,8 +73,8 @@ commands:
   categories: "🗂 Browse categories"
   search: "🔍 Search saved links"
   revisits: "⏰ Links to revisit"
-  unwatched: "👀 Links not done yet"
-  watched: "✅ Links marked as done"
+  todo: "👀 Links to do"
+  done: "✅ Links marked as done"
   delete: "🗑 Delete the link you reply to"
   ai: "🤖 Status of the AI and services"
   reclassify: "🔁 Sort saved links again"
@@ -91,7 +91,7 @@ help:
 
     ]{help}
 
-  # When: /help and the Help button. The values are the texts below it.
+  # When: /help. The values are the texts below it.
   message: |
     {title}
 
@@ -107,7 +107,8 @@ help:
     🕒 Recent - the latest links
     🗂 Categories - tap through the category tree to the links
     🔍 Search - I ask for a word
-    {choice} ● marks your choice.
+    {choice} ● marks your choice.[
+    {groups}]
 
     You can also type commands. They open the same pages:
     🗂 /categories - all categories
@@ -115,8 +116,8 @@ help:
     🕒 /recent - the latest links
     🔍 /search <word> - search titles, summaries and notes
     ⏰ /revisits - the links you want to revisit
-    👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies
-    ✅ /watched - links you marked as done
+    👀 /todo - links you did not mark as done yet, by category: /todo Movies
+    ✅ /done - links you marked as done
     🗑 /delete - reply with this to a "Saved" message to delete that link
     🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
     🔄 /refresh - reload categories after you edit Notion
@@ -124,12 +125,12 @@ help:
     🆔 /myid - your Telegram user id
     ❓ /help - this message
 
-    Add "mine", "{all}" or @Name to /categories, /recent, /search, /unwatched and /watched to choose whose links you see:
+    Add "mine", "{all}" or @Name to /categories, /recent, /search, /todo and /done to choose whose links you see:
     /categories Food mine
     /search pasta @{name}
 
     Under a list, tap the number of a link to see what you can do with it:
-    ✅ mark it as watched, or 👀 as unwatched
+    ✅ mark it as done, or 👀 as to do
     ⏰ set a revisit, also for the link of {other}. Only you get it.
     🗑 delete it, only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
 
@@ -146,6 +147,11 @@ help:
   choice: "👥 All or 👤 Mine - everyone's links, or only yours."
   choice_two: "{names} - tap a name to turn their links on or off. With both off, you see both."
   choice_more: "{names} - whose links you see."
+
+  # When: {groups} in help.message, only when revisits are set up. The values are the labels of
+  # the button.
+  # 👁 All - tap it for only 👀 To do, tap again for only ✅ Done.
+  groups: "{all} - tap it for only {to_do}, tap again for only {done}."
 
   # When: {sharing} in help.message. The second one is for tailored mode.
   # You and Person B share the same categories.
@@ -165,7 +171,6 @@ keyboard:
   recent: "🕒 Recent"
   categories: "🗂 Categories"
   search: "🔍 Search"
-  help: "❓ Help"
   all: "👥 All"
   mine: "👤 Mine"
 
@@ -180,10 +185,18 @@ keyboard:
   chosen: "● {label}"
   not_chosen: "○ {label}"
 
+  # When: one button, only when revisits are set up. It shows which links the lists have now, and
+  # each tap goes to the next one: all, not marked as done, marked as done. The last two
+  # are also in the first line of a list.
+  # 👀 To do: Movies (only mine)
+  show_all: "👁 All"
+  to_do: "👀 To do"
+  done: "✅ Done"
+
   # When: in the empty input field above the buttons.
   placeholder: "Send a link or a text"
 
-  # When: with auto_delete, after /start and after a tap on a button that chooses whose links
+  # When: with auto_delete, after /start and after a tap on a button that chooses which links
   # to show. This message stays in the chat, because Telegram removes the buttons together with
   # the message that brought them. A new one replaces the old one.
   line: "👋 Send me a link or text for later, I'll manage it for you!"
@@ -201,6 +214,7 @@ old_keyboard:
     🗂 Categories
   search: |
     🔍 Search
+  # This button is gone, but a phone may still show it.
   help: |
     ❓ Help
   all: |
@@ -213,6 +227,12 @@ old_keyboard:
   all_of_us: |
     👥 All of us
     👥 Both
+  show_all: |
+    👁 All
+  to_do: |
+    👀 To do
+  done: |
+    ✅ Done
 
 # When: somebody chose whose links to show. {word} is "now" or "already" from below.
 # 👥 Now showing everyone's links.
@@ -226,6 +246,11 @@ choice:
   # When: all links in tailored mode, for two people and for more.
   all_two: "👥 {word} showing links from both of you."
   all_more: "👥 {word} showing links from all of you."
+
+  # When: somebody tapped the button for all links, the ones to do or the done ones.
+  show_all: "👁 Now showing all links, to do and done."
+  to_do: "👀 Now showing only links to do."
+  done: "✅ Now showing only links that are done."
 
   # When: "@Name" in a command does not work.
   # I don't know @Anna. Known names: @Person A, @Person B
@@ -316,9 +341,9 @@ delete:
 # --- Lists of links and categories ---------------------------------------------------------
 
 lists:
-  # When: the first line of every list. {group} is only there for unwatched and watched, and
-  # the page from the second one on.
-  # 👀 Unwatched: Movies (only mine), page 2
+  # When: the first line of every list. {group} is keyboard.to_do or keyboard.done
+  # when only these links are shown, and the page is there from the second one on.
+  # 👀 To do: Movies (only mine), page 2
   heading: "[{group}: ]{title} ({whose})[, page {page}]"
 
   # When: {title} in the heading. Keep {word}: the bot reads it from here again.
@@ -334,11 +359,8 @@ lists:
   only_mine: "only mine"
   only_person: "only {name}"
 
-  # When: {group} in the heading, and on the buttons for the two groups.
-  # 👀 Unwatched (3)
-  unwatched: "👀 Unwatched"
-  watched: "✅ Watched"
-  group_button: "{group}[ ({count})]"
+  # When: {done} below, for a link that you marked as done.
+  done: "✅ Done"
 
   # When: one link in a list.
   # 1️⃣ Appam — Person A
@@ -349,13 +371,13 @@ lists:
     {category}
     {address}
 
-  # When: a tap on a number under a list. The list stays, and this comes below it. {watched} is
+  # When: a tap on a number under a list. The list stays, and this comes below it. {done} is
   # the text from below, and {revisit} is only there when one is still to come.
   # 👉 2️⃣ Appam
   # ⏰ Tue 15 Dec 2026
   selected: |
     👉 [{number} ]{title}[
-    {watched}][
+    {done}][
     ⏰ {revisit}]
 
   # When: the same, but the list is too long to stay.
@@ -366,7 +388,7 @@ lists:
   link: |
     👉 {title} — {name}
     {category}[
-    {watched}][
+    {done}][
     ⏰ {revisit}]
     {address}
 
@@ -377,6 +399,16 @@ lists:
   # When: a list without links.
   # Results for "pasta" (everyone): nothing found.
   empty: "{heading}: nothing found."
+
+  # When: the same, but only links to do or only done links are shown. {all} is the label of the
+  # button at the bottom that shows all links.
+  # 👀 To do: Movies (only mine): nothing to do here. ...
+  empty_to_do: |
+    {heading}: nothing to do here.
+    These are only links that you did not mark as done. To see every link, choose {all} at the bottom.
+  empty_done: |
+    {heading}: nothing done here yet.
+    These are only links that you marked as done. To see every link, choose {all} at the bottom.
 
   # When: a page with buttons for categories.
   choose: |
@@ -405,10 +437,6 @@ list_buttons:
   # Recipes (4)
   category: "{name} ({count})"
 
-  # The person or the group that is chosen now
-  # ✓ Person A
-  chosen: "✓ {label}"
-
   back: "◀ Back"
   next: "Next ▶"
   to_categories: "⬅ Categories"
@@ -417,8 +445,8 @@ list_buttons:
 
 # For one link, after a tap on its number under a list. They replace the buttons of the list.
 link_buttons:
-  watched: "✅ Mark as watched"
-  unwatched: "👀 Mark as unwatched"
+  done: "✅ Mark as done"
+  to_do: "👀 Mark as to do"
   # Without and with a revisit that is still to come
   revisit: "⏰ Set a revisit"
   move: "⏰ Move the revisit"

@@ -471,7 +471,7 @@ module KalavaraStash
 
     def test_bottom_keyboard
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All", "○ 👤 Mine", "❓ Help"]], bottom_labels
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All", "○ 👤 Mine"]], bottom_labels
       markup = @api.sent.last[:reply_markup]
       assert markup[:resize_keyboard] && markup[:is_persistent]
       say("/start", from: STRANGER)
@@ -501,22 +501,23 @@ module KalavaraStash
       mine.zip(all).each do |mine_label, all_label|
         say(mine_label)
         assert_equal "👤 Now showing only your links.", @api.last_text
-        assert_equal ["○ 👥 All", "● 👤 Mine", "❓ Help"], bottom_labels[1]
+        assert_equal ["○ 👥 All", "● 👤 Mine"], bottom_labels[1]
         say(mine_label) # it does not switch back
         assert_equal "👤 Already showing only your links.", @api.last_text
-        assert_equal ["○ 👥 All", "● 👤 Mine", "❓ Help"], bottom_labels[1]
+        assert_equal ["○ 👥 All", "● 👤 Mine"], bottom_labels[1]
 
         say(all_label)
         assert_equal "👥 Now showing everyone's links.", @api.last_text
-        assert_equal ["● 👥 All", "○ 👤 Mine", "❓ Help"], bottom_labels[1]
+        assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_labels[1]
         say(all_label)
         assert_equal "👥 Already showing everyone's links.", @api.last_text
-        assert_equal ["● 👥 All", "○ 👤 Mine", "❓ Help"], bottom_labels[1]
+        assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_labels[1]
       end
     end
 
-    def test_help_button
+    def test_the_old_help_button_still_works
       say("❓ Help")
+      refute_includes bottom_labels.flatten, "❓ Help"
       assert @api.last_text.start_with?("KalavaraStash\n\nSend me a link (Instagram, YouTube or any website) or a text")
     end
 
@@ -645,7 +646,7 @@ module KalavaraStash
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start unwatched watched], names.sort
+      assert_equal %w[ai categories delete done help myid recent reclassify refresh revisits search start todo], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")
@@ -696,9 +697,9 @@ module KalavaraStash
       end
     end
 
-    BOTH_ON = ["● 👤 Person A", "● 👤 Person B", "❓ Help"].freeze
-    ONLY_A = ["● 👤 Person A", "○ 👤 Person B", "❓ Help"].freeze
-    ONLY_B = ["○ 👤 Person A", "● 👤 Person B", "❓ Help"].freeze
+    BOTH_ON = ["● 👤 Person A", "● 👤 Person B"].freeze
+    ONLY_A = ["● 👤 Person A", "○ 👤 Person B"].freeze
+    ONLY_B = ["○ 👤 Person A", "● 👤 Person B"].freeze
 
     # Taps a button, then checks the answer, the dots and what the next list shows.
     def assert_tap(label, whose, answer, row, from: OWNER)
@@ -821,11 +822,11 @@ module KalavaraStash
     def test_tailored_for_three_keyboard
       tailored_for(3)
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All of us", "❓ Help"],
+      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All of us"],
                     ["○ 👤 Person A", "○ 👤 Person B", "○ 👤 Person C"]], bottom_labels
       say("○ 👤 Person C")
       assert_equal "👤 Now showing only links from Person C.", @api.last_text
-      assert_equal [["○ 👥 All of us", "❓ Help"], ["○ 👤 Person A", "○ 👤 Person B", "● 👤 Person C"]], bottom_labels.drop(1)
+      assert_equal [["○ 👥 All of us"], ["○ 👤 Person A", "○ 👤 Person B", "● 👤 Person C"]], bottom_labels.drop(1)
       say("🕒 Recent")
       assert_equal [:latest, 4], @store.calls.last
       say("○ 👥 All of us")
@@ -837,7 +838,7 @@ module KalavaraStash
     def test_tailored_keyboard_has_three_names_per_row
       tailored_for(7)
       say("/start")
-      assert_equal [3, 2, 3, 3, 1], bottom_labels.map(&:size)
+      assert_equal [3, 1, 3, 3, 1], bottom_labels.map(&:size)
     end
 
     def test_button_data_fits_the_limit_of_telegram

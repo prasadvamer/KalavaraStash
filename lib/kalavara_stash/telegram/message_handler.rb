@@ -34,7 +34,7 @@ module KalavaraStash
 
     # For the menu button of Telegram, in this order. The descriptions are in
     # config/message_formats.yml, under "commands".
-    COMMANDS = %w[start recent categories search revisits unwatched watched delete ai reclassify refresh myid help].freeze
+    COMMANDS = %w[start recent categories search revisits todo done delete ai reclassify refresh myid help].freeze
 
     # { "start" => "🚀 Show buttons and help", ... }
     def self.menu = COMMANDS.to_h { |command| [command, Texts["commands.#{command}"]] }
@@ -84,6 +84,7 @@ module KalavaraStash
       @asked_date = {} # [chat id, user id] => link that gets a revisit, after "Custom"
       @fixing = {} # [chat id, user id] => link that the user wants to correct
       @early_dates = {} # [user id, link] => revisit date, while the link needs a note
+      @group = {} # user id => all links, the ones to do or the done ones, see BottomKeyboard::GROUPS
       @chosen = {} # user id => whose links this user wants to see (a user id), nothing for all
     end
 
@@ -160,6 +161,8 @@ module KalavaraStash
 
       scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
       return finish(message) { choose_scope(chat_id, message.from.id, scopes[text]) } if scopes.key?(text)
+      group = BottomKeyboard.next_group(text)
+      return finish(message) { choose_group(chat_id, message.from.id, group) } if group
       return if asked_date && answer_date(chat_id, message, text, asked_date)
       return if fixing && answer_fix(chat_id, message, text, fixing)
 
@@ -204,7 +207,9 @@ module KalavaraStash
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
         reply(chat_id, @status.text, temporary: :result)
-      when "/categories", "/recent", "/search", "/unwatched", "/watched" then show(chat_id, user_id, command, args)
+      when "/categories", "/recent", "/search", "/todo", "/done" then show(chat_id, user_id, command, args)
+      when "/unwatched" then show(chat_id, user_id, "/todo", args) # the older names of these commands
+      when "/watched" then show(chat_id, user_id, "/done", args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
       when "/refresh"
@@ -221,7 +226,7 @@ module KalavaraStash
     def help(user_id)
       unless @users.tailored?
         return Texts["help.message", title: Texts["help.title"], all: "all", name: Texts["help.example_name"],
-                                     other: Texts["help.somebody_else"], choice: Texts["help.choice"], sharing: Texts["help.sharing"]]
+                                     other: Texts["help.somebody_else"], groups: help_groups, choice: Texts["help.choice"], sharing: Texts["help.sharing"]]
       end
 
       others = @users.other_names(user_id)
@@ -230,8 +235,13 @@ module KalavaraStash
                else Texts["help.choice_more", names: Users.join([BottomKeyboard.all_label(@users), *names], Texts["words.or"])]
                end
       Texts["help.message", title: Texts["help.title_tailored", names: @users.all_names], all: @users.two? ? "both" : "all",
-                            name: others.first, other: Users.join(others, Texts["words.or"]), choice: choice,
+                            name: others.first, other: Users.join(others, Texts["words.or"]), choice: choice, groups: help_groups,
                             sharing: Texts["help.sharing_tailored", names: Users.join([Texts["help.you"], *others], Texts["words.and"])]]
+    end
+
+    # The button that is only there with revisits.
+    def help_groups
+      Texts["help.groups", all: Texts["keyboard.show_all"], to_do: Texts["keyboard.to_do"], done: Texts["keyboard.done"]] if @revisits
     end
 
     def start(user_id) = Texts["help.start", name: (@users.name(user_id) if @users.tailored?), help: help(user_id)]
@@ -516,22 +526,23 @@ module KalavaraStash
     # --- Showing links ---------------------------------------------------------
 
     # A typed command and the button for it both end here, so they look the same.
-    # A typed "mine" or "@Name" counts for this page only, not for the next ones.
+    # A typed "mine" or "@Name" counts for this page only, not for the next ones. The same is
+    # true for /todo and /done.
     def show(chat_id, user_id, command, args)
       whose, args = Scope.parse(args, users: @users, user_id: user_id, default: chosen_scope(user_id))
-      options = { user_id: whose, viewer: user_id }
+      options = { user_id: whose, viewer: user_id, seen: chosen_seen(user_id) }
       case command
       when "/categories" then categories(chat_id, args, options)
-      when "/unwatched", "/watched"
+      when "/todo", "/done"
         return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
-        categories(chat_id, args, { **options, seen: command == "/watched" ? "w" : "u" })
+        categories(chat_id, args, { **options, seen: command == "/done" ? "w" : "u" })
       when "/recent" then show_page(chat_id, @browser.recent(**options))
       when "/search" then search(chat_id, args, options)
       end
     end
 
-    # A button at the bottom of the chat. page: see BottomKeyboard::PAGES
+    # A button at the bottom of the chat. page: see BottomKeyboard.page
     def press_bottom_button(chat_id, user_id, page)
       page == "help" ? reply(chat_id, help(user_id), temporary: :list) : show(chat_id, user_id, "/#{page}", "")
     end
@@ -553,6 +564,17 @@ module KalavaraStash
 
       @users.two? ? "choice.all_two" : "choice.all_more"
     end
+
+    # group: a key of BottomKeyboard::GROUPS
+    def choose_group(chat_id, user_id, group)
+      return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
+
+      @group[user_id] = group
+      reply_with_buttons(chat_id, Texts["choice.#{BottomKeyboard::GROUPS.fetch(group).first}"])
+    end
+
+    # For Browser: "u", "w", or nil for all links
+    def chosen_seen(user_id) = (@group[user_id] unless @group[user_id] == "all")
 
     # nil = everyone
     def chosen_scope(user_id) = @chosen[user_id]
@@ -658,7 +680,9 @@ module KalavaraStash
 
     # Only for private chats with allowed users. There the chat id is the user id.
     def bottom_keyboard(chat_id)
-      BottomKeyboard.markup(users: @users, whose: chosen_scope(chat_id)) if @users.allowed?(chat_id)
+      return unless @users.allowed?(chat_id)
+
+      BottomKeyboard.markup(users: @users, whose: chosen_scope(chat_id), group: (@group.fetch(chat_id, "all") if @revisits))
     end
   end
 end

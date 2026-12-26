@@ -138,22 +138,24 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 
 ```
 [ 🕒 Recent ]  [ 🗂 Categories ]  [ 🔍 Search ]
-[ ● 👥 All ]   [ ○ 👤 Mine ]      [ ❓ Help ]
+[ ● 👥 All ]   [ ○ 👤 Mine ]      [ 👁 All ]
 ```
 
 - **🕒 Recent:** the latest links.
 - **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, **Only here** the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
 - **🔍 Search:** the bot asks for a word. Your next message is the search, not a text to save. If you send a link instead, the bot saves it as usual.
 - **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until you choose again or send `/start`.
+- **👁 All**, **👀 To do** or **✅ Done:** one button that shows which links the lists have now. Each tap goes to the next one, see [To do and done](#to-do-and-done). It is only there with the database for revisits.
+
+Send `/help` to see how to use the bot.
 
 Under a list of links there are more buttons:
 
 - **1️⃣**, **2️⃣** ...: choose this link. The list stays, the link comes below it, and the buttons change to what you can do with it:
-  - **✅ Mark as watched** or **👀 Mark as unwatched**, see [Unwatched and watched](#unwatched-and-watched).
+  - **✅ Mark as done** or **👀 Mark as to do**, see [To do and done](#to-do-and-done).
   - **⏰ Set a revisit** or **⏰ Move the revisit**, see [Revisits](#revisits).
   - **🗑 Delete**, only for your own links, see [Deleting links](#deleting-links).
   - **⬅ Back to the list**: the link below the list goes away, and the numbers come back.
-- **👀 Unwatched** and **✅ Watched**: show only one group, see [Unwatched and watched](#unwatched-and-watched). These are also on the category pages.
 - **◀ Back** and **Next ▶**: 10 links per page.
 
 The **☰ Menu** button of Telegram shows all commands with an icon and a short description.
@@ -168,16 +170,16 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/reclassify [names]` | Sorts saved links again, all or one branch, see [The category tree](#the-category-tree) |
 | `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
-| `/revisits` | The links you want to revisit, the next one first. Tap a number to mark it as watched or to move it |
-| `/unwatched [names]` | The categories with only the links you did not mark as done. `/unwatched Movies` opens one category |
-| `/watched [names]` | The same for the links you marked as done |
+| `/revisits` | The links you want to revisit, the next one first. Tap a number to mark it as done or to move it |
+| `/todo [names]` | The categories with only the links you did not mark as done. `/todo Movies` opens one category |
+| `/done [names]` | The same for the links you marked as done |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
 | `/ai` | Shows if the AI, the web search and Notion work right now, and how much is used, see [Status](#status) |
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
-`/categories`, `/recent`, `/search`, `/unwatched` and `/watched` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
+`/categories`, `/recent`, `/search`, `/todo` and `/done` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
 
 | Word | Shows | Example |
 |---|---|---|
@@ -274,13 +276,17 @@ Only you get your revisits, always in your private chat with the bot. Everyone h
 
 If the bot was off at 10:00, it sends the revisit as soon as it runs again between 10:00 and midnight.
 
-### Unwatched and watched
+### To do and done
 
-When you press **✅ Done** for a revisit, that link counts as watched. You can also tap the number of a link under a list and then **✅ Mark as watched**, with or without a revisit. A revisit that was still to come is then done too. **👀 Mark as unwatched** takes it back. Every other link is unwatched: without a revisit, with one that is still to come, and with one that you missed. A new revisit makes a watched link unwatched again.
+When you press **✅ Done** for a revisit, that link counts as done. You can also tap the number of a link under a list and then **✅ Mark as done**, with or without a revisit. A revisit that was still to come is then done too. **👀 Mark as to do** takes it back. Every other link is to do: without a revisit, with one that is still to come, and with one that you missed. A new revisit puts a done link back to do.
 
-Tap **👀 Unwatched** or **✅ Watched** on a category page or under a list. The ✓ marks your choice, and the numbers of the categories then count only these links. The choice stays while you tap through the tree. Tap it again to see all links.
+One button at the bottom of the chat chooses which links you see. Each tap goes to the next choice: **👁 All** -> **👀 To do** -> **✅ Done** -> **👁 All**.
 
-Everyone has their own: what you mark as done stays unwatched for the others. This needs the database for revisits.
+- It counts for the next list from **🕒 Recent**, **🗂 Categories** and **🔍 Search**, together with the person that you chose. The numbers of the categories then count only these links. A list that is already open does not change.
+- Everyone has an own choice. After a restart the bot shows all links again. The button can show the old choice until you tap it or send `/start`.
+- `/todo` and `/done` count for one page only and do not change the button. Their older names, `/unwatched` and `/watched`, still work.
+
+Everyone has their own: what you mark as done stays to do for the others. This needs the database for revisits.
 
 ## Turning features on and off
 
@@ -309,12 +315,12 @@ With `auto_delete: true` the chat stays clean. The times are whole numbers of se
 | Short confirmations, such as "Deleted" or "Revisit set", and the answer of `/ai` | `keep_result_seconds` |
 | Your commands and taps on the buttons at the bottom, after their work has ended. When it failed, they stay | `keep_result_seconds` |
 | Lists, and questions such as "Delete?" or "What should I search for?". Each tap starts the time again | `keep_list_seconds` |
-| The answers of `/start`, `/help` and `/myid`, and the message about whose links you see | `keep_list_seconds` |
+| The answers of `/start`, `/help` and `/myid`, and the message about which links you see | `keep_list_seconds` |
 
 Everything else stays: the links and texts that you send, "Saved" messages, revisits, the result of `/reclassify`, the question what a link is about, and suggestions to change the category tree.
 
 - When a question disappears, the bot does not wait for its answer any more. Your next text is saved as usual.
-- One short line stays: "👋 Send me a link or text for later, I'll manage it for you!" It holds the buttons at the bottom, because Telegram removes the buttons together with the message that brought them. It comes after `/start` and after you choose whose links you see, and the bot then deletes the older line. If you delete it yourself, send `/start` to see the buttons again.
+- One short line stays: "👋 Send me a link or text for later, I'll manage it for you!" It holds the buttons at the bottom, because Telegram removes the buttons together with the message that brought them. It comes after `/start` and after you choose which links you see, and the bot then deletes the older line. If you delete it yourself, send `/start` to see the buttons again.
 - The bot remembers this line in `data/button_lines.json`, also after a restart. On Render the file is lost when the service starts again, so an older line can stay there. Telegram does not let the bot delete a line that is older than 48 hours.
 - The times are only in memory. Messages that wait while the bot restarts stay in the chat.
 - In a group, the bot can delete your commands only when it is an admin that may delete messages.

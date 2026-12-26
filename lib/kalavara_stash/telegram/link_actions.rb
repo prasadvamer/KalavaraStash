@@ -35,7 +35,7 @@ module KalavaraStash
         watched = revisits.any? { |revisit| revisit.status == RevisitSchedule::DONE } if watched.nil?
         due = revisits.find { |revisit| RevisitSchedule::OPEN.include?(revisit.status) }&.due unless watched
       end
-      state = { watched: (Texts["lists.watched"] if watched), revisit: due&.strftime(Texts["dates.long"]) }
+      state = { done: (Texts["lists.done"] if watched), revisit: due&.strftime(Texts["dates.long"]) }
       show_under_list(query, selected(query, item.title, **state), full_link(item, **state), LinkButtons.actions(item.id, page, own: item.saved_by_id == query.from.id, watched: watched, due: due))
     end
 
@@ -61,7 +61,7 @@ module KalavaraStash
       chat_id = query.message.chat.id
       trash_link(query.from.id, item)
       # The last link of a branch: the branch is gone too.
-      view = list_page(query, page, without: item.id) || @browser.categories(user_id: chosen_scope(query.from.id), viewer: query.from.id)
+      view = list_page(query, page, without: item.id) || @browser.categories(user_id: chosen_scope(query.from.id), viewer: query.from.id, seen: chosen_seen(query.from.id))
       show_page(chat_id, view, message_id: query.message.message_id)
       reply(chat_id, Texts["delete.done", title: short_title(item)], temporary: :result)
     end
@@ -75,14 +75,14 @@ module KalavaraStash
     end
 
     # The short text below the list, which already shows the rest.
-    def selected(query, title, watched: nil, revisit: nil)
-      Texts["lists.selected", number: selected_number(query), title: title, watched: watched, revisit: revisit]
+    def selected(query, title, done: nil, revisit: nil)
+      Texts["lists.selected", number: selected_number(query), title: title, done: done, revisit: revisit]
     end
 
     # For a message without the list.
-    def full_link(item, watched:, revisit:)
+    def full_link(item, done:, revisit:)
       Texts["lists.link", title: item.title, name: @users.name(item.saved_by_id), category: Taxonomy.text(item.path),
-                          watched: watched, revisit: revisit, address: item.address]
+                          done: done, revisit: revisit, address: item.address]
     end
 
     # The number on the button that was tapped, or the one that is already below the list.

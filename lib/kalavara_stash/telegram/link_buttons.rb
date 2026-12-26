@@ -29,7 +29,7 @@ module KalavaraStash
     def actions(link_id, page, own:, watched:, due: nil)
       rows = []
       unless watched.nil?
-        seen = watched ? button(Texts["link_buttons.unwatched"], "u", link_id, page) : button(Texts["link_buttons.watched"], "m", link_id, page)
+        seen = watched ? button(Texts["link_buttons.to_do"], "u", link_id, page) : button(Texts["link_buttons.done"], "m", link_id, page)
         rows << [seen]
         rows << [RevisitButtons.button(due ? Texts["link_buttons.move"] : Texts["link_buttons.revisit"], "ask", "-", link_id)]
       end

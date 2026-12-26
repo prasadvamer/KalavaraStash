@@ -155,7 +155,7 @@ module KalavaraStash
     end
 
     def test_help_and_myid_disappear_like_a_list
-      ["/help", Texts["keyboard.help"], "/myid"].each { |text| send_text(text) }
+      ["/help", "❓ Help", "/myid"].each { |text| send_text(text) }
       assert_deleted_at 60, COMMAND
       assert_deleted_at 119, COMMAND
       assert_deleted_at 120, COMMAND, 101, 102, 103
@@ -262,7 +262,7 @@ module KalavaraStash
     # --- The buttons at the bottom ---
 
     def test_temporary_messages_do_not_bring_the_buttons_at_the_bottom
-      ["/nonsense", "/search", "/help", Texts["keyboard.help"]].each.with_index(1) do |text, count|
+      ["/nonsense", "/search", "/help", "❓ Help"].each.with_index(1) do |text, count|
         send_text(text)
         assert_equal count, @api.sent.size, text # no line either
         refute @api.sent.last.key?(:reply_markup), text
@@ -290,6 +290,17 @@ module KalavaraStash
       assert_equal [COMMAND, 101, 102, 103], @api.deleted.sort
       send_text("/start") # keeps the choice
       assert_includes bottom_labels, Texts["keyboard.chosen", label: Texts["keyboard.mine"]]
+    end
+
+    def test_the_button_for_the_group_brings_a_new_line
+      send_text("/start") # 101, and the line 102
+      send_text(Texts["keyboard.show_all"]) # 103, and the line 104
+      refute @api.sent[2].key?(:reply_markup)
+      assert_equal LINE, @api.sent.last[:text]
+      assert_includes bottom_labels, Texts["keyboard.to_do"]
+      assert_equal [102], @api.deleted
+      wait_until 9999
+      assert_equal [COMMAND, 101, 102, 103], @api.deleted.sort
     end
 
     def test_the_old_line_stays_when_the_new_one_cannot_be_sent

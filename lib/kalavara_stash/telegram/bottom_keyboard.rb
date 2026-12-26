@@ -5,11 +5,22 @@ module KalavaraStash
   # The buttons that always stay at the bottom of the chat. Pressing one sends its
   # text to the bot like a normal message.
   module BottomKeyboard
-    PAGES = %w[recent categories search help].freeze
+    PAGES = %w[recent categories search].freeze
     NAMES_PER_ROW = 3
+    # The button that chooses between all links, the ones to do and the done ones. It shows the
+    # current choice, and a tap goes to the next one: { choice => [its text, the next choice] }
+    # "u" and "w" are the same as "seen" in Browser.
+    GROUPS = { "all" => ["show_all", "u"], "u" => ["to_do", "w"], "w" => ["done", "all"] }.freeze
 
-    # The page behind a button, one of PAGES, or nil for every other text.
-    def self.page(text) = PAGES.find { |page| labels(page).include?(text) }
+    # The page behind a button, one of PAGES, or nil for every other text. "help" is only for
+    # phones that still show an older keyboard.
+    def self.page(text)
+      PAGES.find { |page| labels(page).include?(text) } || ("help" if Texts.lines("old_keyboard.help").include?(text))
+    end
+
+    # What a tap on this label chooses, a key of GROUPS, or nil for every other text. The label
+    # that the user saw decides, so two quick taps do the same as one.
+    def self.next_group(text) = GROUPS.values.find { |name, _next| labels(name).include?(text) }&.last
 
     # In tailored mode there is a button for each name. For two people these are switches:
     # both names have the dot when the user sees the links of both. More people also get
@@ -45,14 +56,15 @@ module KalavaraStash
     end
 
     # whose: the current choice of this user, a user id or nil for all
-    def self.markup(users:, whose:)
+    # group: a key of GROUPS, or nil to leave out the button
+    def self.markup(users:, whose:, group: nil)
       all = mark(all_label(users), whose.nil?)
       people = names(users).map { |label, id| mark(label, id == whose || (users.two? && whose.nil?)) }
-      *pages, help = PAGES.map { |page| Texts["keyboard.#{page}"] }
-      rows = [pages]
-      rows += if !users.tailored? then [[all, mark(Texts["keyboard.mine"], !whose.nil?), help]]
-              elsif users.two? then [[*people, help]]
-              else [[all, help], *people.each_slice(NAMES_PER_ROW)]
+      group = [*(Texts["keyboard.#{GROUPS.fetch(group).first}"] if group)]
+      rows = [PAGES.map { |page| Texts["keyboard.#{page}"] }]
+      rows += if !users.tailored? then [[all, mark(Texts["keyboard.mine"], !whose.nil?), *group]]
+              elsif users.two? then [[*people, *group]]
+              else [[all, *group], *people.each_slice(NAMES_PER_ROW)]
               end
       { keyboard: rows.map { |row| row.map { |label| { text: label } } },
         resize_keyboard: true, is_persistent: true, input_field_placeholder: Texts["keyboard.placeholder"] }

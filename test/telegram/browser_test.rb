@@ -201,7 +201,7 @@ module KalavaraStash
       assert_equal [2, 2, 1], labels(new_browser.categories(user_id: nil, viewer: ME)).map(&:size)
     end
 
-    # --- Unwatched and watched ---
+    # --- To do and done ---
 
     # Links with the numbers 1 to 5. I finished 1, my revisit of 2 is still to come, I missed
     # the one of 3, number 4 never had one, and only my friend finished 5.
@@ -221,31 +221,28 @@ module KalavaraStash
 
     def test_unwatched_by_category
       with_revisits
-      all = @browser.categories(user_id: nil, viewer: ME)
-      assert_equal [["👀 Unwatched (4)", "✅ Watched (1)"], ["Movies (4)", "Recipes (1)"]], labels(all)
+      assert_equal [["Movies (4)", "Recipes (1)"]], labels(@browser.categories(user_id: nil, viewer: ME))
 
-      unwatched = tap(all, "👀 Unwatched (4)")
-      assert_equal "👀 Unwatched: Categories (everyone)\nTap one to open it.", unwatched.text
-      assert_equal [["✓ 👀 Unwatched (4)", "✅ Watched (1)"], ["All (4)"], ["Movies (3)", "Recipes (1)"]], labels(unwatched)
-      assert_equal all, tap(unwatched, "✓ 👀 Unwatched (4)") # tap again: all links
+      unwatched = @browser.categories(user_id: nil, viewer: ME, seen: "u")
+      assert_equal "👀 To do: Categories (everyone)\nTap one to open it.", unwatched.text
+      assert_equal [["All (4)"], ["Movies (3)", "Recipes (1)"]], labels(unwatched)
       assert_equal ["Heat", "Alien", "Best of 2026", "Appam"], titles(tap(unwatched, "All (4)"))
-      assert_equal unwatched, tap(tap(unwatched, "All (4)"), "⬅ Categories")
 
       movies = tap(unwatched, "Movies (3)")
-      assert_equal [["✓ 👀 Unwatched (3)", "✅ Watched (1)"], ["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["Only here (1)"], ["⬅ Categories"]],
-                   labels(movies)
+      assert_equal [["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["Only here (1)"], ["⬅ Categories"]], labels(movies)
+      assert_equal unwatched, tap(movies, "⬅ Categories")
       assert_equal ["Heat", "Alien", "Best of 2026"], titles(tap(movies, "All (3)"))
       assert_equal ["Best of 2026"], titles(tap(movies, "Only here (1)"))
       scifi = tap(movies, "Sci-Fi (1)")
       assert_equal ["Alien"], titles(scifi)
       assert_equal movies, tap(scifi, "⬅ Movies")
-      assert_equal ["Dune"], titles(tap(scifi, "✅ Watched (1)"))
+      assert_equal ["Dune"], titles(@browser.links(%w[Movies Sci-Fi], user_id: nil, viewer: ME, seen: "w"))
     end
 
     def test_unwatched_and_the_person_who_saved_it
       with_revisits
       mine = @browser.recent(user_id: ME, viewer: ME, seen: "u")
-      assert_equal "👀 Unwatched: Latest links (only mine)", mine.text.lines.first.chomp
+      assert_equal "👀 To do: Latest links (only mine)", mine.text.lines.first.chomp
       assert_equal ["Heat", "Best of 2026", "Appam"], titles(mine)
       # Everyone has their own list: my friend finished only the recipe.
       assert_equal ["Appam"], titles(@browser.recent(user_id: nil, viewer: FRIEND, seen: "w"))
@@ -255,15 +252,54 @@ module KalavaraStash
       with_revisits
       @revisits.update_status("r1", "Pending")
       empty = @browser.categories(user_id: nil, viewer: ME, seen: "w")
-      assert_equal "✅ Watched: Categories (everyone): nothing found.", empty.text
-      assert_equal [["👀 Unwatched (5)", "✓ ✅ Watched (0)"]], labels(empty) # still a way out
+      assert_equal "✅ Done: Categories (everyone): nothing done here yet.\nThese are only links that you marked as done. " \
+                   "To see every link, choose 👁 All at the bottom.", empty.text
+      assert_empty labels(empty)
+    end
+
+    def test_nothing_to_do
+      with_revisits
+      @store.items = @store.items.first(1)
+      [@browser.recent(user_id: nil, viewer: ME, seen: "u"), @browser.search("Dune", user_id: nil, viewer: ME, seen: "u")].each do |view|
+        assert_includes view.text, "(everyone): nothing to do here.\nThese are only links that you did not mark as done."
+      end
+      assert_equal "Results for \"x\" (everyone): nothing found.", @browser.search("x", user_id: nil, viewer: ME).text
+    end
+
+    def test_search_in_one_group
+      with_revisits
+      assert_equal %w[Dune], titles(@browser.search("e", user_id: nil, viewer: ME, seen: "w"))
+      found = @browser.search("e", user_id: nil, viewer: ME, seen: "u")
+      assert_equal "👀 To do: Results for \"e\" (everyone)", found.text.lines.first.chomp
+      assert_equal ["Heat", "Alien", "Best of 2026"], titles(found)
+      assert_equal ["Alien"], titles(@browser.search("e", user_id: FRIEND, viewer: ME, seen: "u")) # with the chosen person
+    end
+
+    def test_pages_of_a_search_in_one_group
+      with_revisits
+      @store.items = (1..12).map { |number| item("Link #{number}", "Movies", nil, ME).tap { |link| link.id = format("%032x", number) } }
+      first = @browser.search("Link", user_id: ME, viewer: ME, seen: "u")
+      second = tap(first, "Next ▶")
+      assert_equal (2..11).map { |number| "Link #{number}" }, titles(first)
+      assert_equal "👀 To do: Results for \"Link\" (only mine), page 2", second.text.lines.first.chomp
+      assert_equal ["Link 12"], titles(second)
+      assert_equal first, tap(second, "◀ Back")
+      [first, second].each { |view| view.rows.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 } }
+    end
+
+    # The buttons "👀 Unwatched" and "✅ Watched" under older messages
+    def test_old_group_buttons_still_work
+      with_revisits
+      { "new.u:0:0" => "👀 To do: Latest links", "cats.w:0:0" => "✅ Done: Categories", "new:0:0" => "Latest links" }.each do |data, heading|
+        assert @browser.open(data, viewer: ME, text: nil).text.start_with?(heading), data
+      end
     end
 
     def test_lists_of_all_links_need_no_extra_request
       with_revisits
       def @revisits.done_links(_chat_id) = raise("not needed")
-      view = @browser.links(["Movies"], user_id: nil, viewer: ME)
-      assert_includes labels(view), ["👀 Unwatched", "✅ Watched"]
+      assert_equal 4, titles(@browser.links(["Movies"], user_id: nil, viewer: ME)).size
+      refute_empty labels(@browser.categories(user_id: nil, viewer: ME))
     end
 
     def test_pages_of_unwatched_links
@@ -278,9 +314,9 @@ module KalavaraStash
 
     def test_watched_and_unwatched_lists_have_only_numbers_too
       with_revisits
-      numbers = ->(seen) { labels(@browser.recent(user_id: nil, viewer: ME, seen: seen)).drop(1) } # without 👀 and ✅
-      assert_equal [["1️⃣", "2️⃣", "3️⃣", "4️⃣"], ["⬅ Categories"]], numbers.("u")
-      assert_equal [["1️⃣"], ["⬅ Categories"]], numbers.("w")
+      numbers = ->(seen) { labels(@browser.recent(user_id: nil, viewer: ME, seen: seen)) }
+      assert_equal [["1️⃣", "2️⃣", "3️⃣", "4️⃣"]], numbers.("u")
+      assert_equal [["1️⃣"]], numbers.("w")
       assert_equal [["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"]], numbers.(nil)
     end
 
@@ -304,7 +340,6 @@ module KalavaraStash
       # Links 2 to 12 are unwatched, so page 2 has only link 12. Notion does not know yet that it is done.
       view = @browser.open("new.u:0:1", viewer: ME, text: nil, done: format("%032x", 12))
       assert_equal (2..11).map { |number| "Link #{number}" }, titles(view)
-      assert_includes labels(view), ["✓ 👀 Unwatched (10)", "✅ Watched (2)"]
       refute_includes labels(view).flatten, "Next ▶"
     end
 
@@ -326,7 +361,6 @@ module KalavaraStash
     end
 
     def test_unwatched_needs_revisits
-      assert_empty labels(@browser.categories(user_id: nil, viewer: ME)).flatten.grep(/atched/)
       view = @browser.open("cats.u:0:0", viewer: ME, text: nil) # an old button
       assert_equal "Categories (everyone)\nTap one to open it.", view.text
     end

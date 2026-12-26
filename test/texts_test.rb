@@ -156,15 +156,15 @@ module KalavaraStash
                                      users: Users.new(allowed_ids: [1]), logger: Logger.new(nil))
         handler.publish_commands
         replace('recent: "🕒 Latest links"', 'recent: "🕒 Newest links"')
-        replace('help: "❓ Help"', 'help: "❓ What can I do?"')
-        ["❓ Help", "❓ What can I do?"].each do |label| # the first one is still on the phone
+        replace('search: "🔍 Search"', 'search: "🔍 Find"')
+        ["🔍 Search", "🔍 Find"].each do |label| # the first one is still on the phone
           handler.handle(Telegram::Bot::Types::Message.new(message_id: 1, date: 0, chat: { id: 1, type: "private" },
                                                            from: { id: 1, is_bot: false, first_name: "Test" }, text: label))
-          assert api.sent.last[:text].start_with?("KalavaraStash\n"), label
+          assert_equal "What should I search for?", api.sent.last[:text], label
         end
         assert_equal 2, api.menus.size
         assert_includes api.menus.last, { command: "recent", description: "🕒 Newest links" }
-        assert_equal "❓ What can I do?", api.sent.last[:reply_markup][:keyboard].last.last[:text]
+        assert_equal "🔍 Find", api.sent.last[:reply_markup][:keyboard].first.last[:text]
       end
     end
 
