@@ -49,7 +49,7 @@ module KalavaraStash
       def trash(id) = @items.delete(find(id))
       def update(id, **answer) = answer.each { |field, value| find(id)[field] = value }
       def latest(**) = @items
-      def in_branch(path, **) = @items.select { |item| item.path.first(path.size) == path }
+      def in_branch(path, only: false, **) = @items.select { |item| only ? item.path == path : item.path.first(path.size) == path }
       def search(word, **) = @items.select { |item| item.title.include?(word) }
       def all(user_id: nil) = @items.select { |item| user_id.nil? || item.saved_by_id == user_id }
     end
@@ -294,6 +294,30 @@ module KalavaraStash
       list = @api.sent.last
       tap("⬅ Back to the list", @api.edited)
       assert_equal list.values_at(:text, :reply_markup), @api.edited.last.values_at(:text, :reply_markup)
+    end
+
+    # The page of a domain with a link of its own and a button for the next level
+    def test_a_direct_link_above_the_buttons_of_the_next_level
+      @store.items = [["Sambar", "Recipes"], ["Appam", "Recipes", "Breakfast"]].map.with_index(1) do |(title, *path), number|
+        NotionStore::Item.new(id: format("%032x", number), title: title, url: "https://example.com", path: path, saved_by_id: ME)
+      end
+      @handler.instance_variable_get(:@taxonomy).reload(@store.items.map(&:path))
+      say("/domains Recipes")
+      list = @api.sent.last
+      hint = "\n\nTap a section to open it, or a number to choose a link."
+      assert list[:text].end_with?(hint)
+      assert_equal ["All (2)", "Breakfast (1)", "1️⃣", "⬅ Domains"], buttons(list).keys
+
+      tap("1️⃣")
+      assert_equal "#{list[:text].delete_suffix(hint)}\n\n#{LINE}\n👉 1️⃣ Sambar", @api.edited.last[:text]
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal list.values_at(:text, :reply_markup), @api.edited.last.values_at(:text, :reply_markup)
+
+      tap("1️⃣", @api.edited)
+      tap("🗑 Delete", @api.edited)
+      tap(Texts["delete.yes_button"], @api.edited)
+      assert_equal "Recipes (everyone)\nTap one to open it.", @api.edited.last[:text]
+      assert_equal ["Breakfast (1)", "⬅ Domains"], buttons(@api.edited.last).keys
     end
 
     # --- The page of a link ---

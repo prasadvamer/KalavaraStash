@@ -509,6 +509,9 @@ lists:
     {heading}
     Tap one to open it.
 
+  # When: below the links of a domain that also has buttons for the level below it.
+  choose_or_number: "Tap a section to open it, or a number to choose a link."
+
   # When: nothing was saved yet.
   nothing_saved: "Nothing saved yet. Send me a link or a text!"
 
@@ -535,7 +538,6 @@ levels:
 list_buttons:
   # All (12)
   all: "All ({count})"
-  only_here: "Only here ({count})"
   # Recipes (4)
   category: "{name} ({count})"
 

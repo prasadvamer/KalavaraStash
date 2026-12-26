@@ -14,7 +14,7 @@ module KalavaraStash
   module LinkButtons
     PER_ROW = 5
     ACTIONS = { "i" => :open, "m" => :watched, "u" => :unwatched, "d" => :ask_delete, "y" => :delete }.freeze
-    LIST = /(?:new|every|find|(?:list|only):\h{8})(?:\.[uw])?:\d{1,20}:\d{1,4}|r:page:\d{1,4}:-/
+    LIST = /(?:new|every|find|(?:subs|list|only):\h{8})(?:\.[uw])?:\d{1,20}:\d{1,4}|r:page:\d{1,4}:-/
 
     module_function
 

@@ -72,10 +72,13 @@ module KalavaraStash
                       item("C", "Technology", "AI", ME)]
       @browser = new_browser
       ai = tap(tap(@browser.categories(user_id: nil, viewer: ME), "Technology (3)"), "AI (3)")
-      assert_equal "Technology > AI (everyone)\nTap one to open it.", ai.text
-      assert_equal [["All (3)"], ["Agents (2)", "Only here (1)"], ["⬅ Technology", "⬅ Domains"]], labels(ai)
+      assert_equal "Technology > AI (everyone)\n\n1️⃣ C — PersonA\nTechnology > AI\nhttps://example.com\n\n" \
+                   "Tap a section to open it, or a number to choose a link.", ai.text
+      assert_equal [["All (3)"], ["Agents (2)"], ["1️⃣"], ["⬅ Technology", "⬅ Domains"]], labels(ai)
+      assert_equal ai, @browser.open(LinkButtons.parse(ai.rows[2].first[:callback_data]).last, viewer: ME, text: ai.text)
 
-      only = tap(ai, "Only here (1)")
+      # The button "Only here" under older messages
+      only = @browser.open(ai.rows.first.first[:callback_data].sub("list", "only"), viewer: ME, text: nil)
       assert only.text.start_with?("Only in Technology > AI (everyone)\n\n1️⃣ C — PersonA\nTechnology > AI\n")
       assert_equal ai, tap(only, "⬅ AI")
       assert_equal ai, tap(tap(ai, "All (3)"), "⬅ AI")
@@ -229,10 +232,10 @@ module KalavaraStash
       assert_equal ["Heat", "Alien", "Best of 2026", "Appam"], titles(tap(unwatched, "All (4)"))
 
       movies = tap(unwatched, "Movies (3)")
-      assert_equal [["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["Only here (1)"], ["⬅ Domains"]], labels(movies)
+      assert_equal [["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["1️⃣"], ["⬅ Domains"]], labels(movies)
+      assert_equal ["Best of 2026"], titles(movies)
       assert_equal unwatched, tap(movies, "⬅ Domains")
       assert_equal ["Heat", "Alien", "Best of 2026"], titles(tap(movies, "All (3)"))
-      assert_equal ["Best of 2026"], titles(tap(movies, "Only here (1)"))
       scifi = tap(movies, "Sci-Fi (1)")
       assert_equal ["Alien"], titles(scifi)
       assert_equal movies, tap(scifi, "⬅ Movies")
@@ -323,10 +326,57 @@ module KalavaraStash
       assert_equal ["Movies (2)"], page.(seen: "u")
 
       @store.items << item("Best of 2026", "Movies", nil, ME).tap { |link| link.id = format("%032x", 4) }
-      assert_equal ["All (4)", "Sci-Fi (3)", "Only here (1)"], page.("Movies")
+      assert_equal ["All (4)", "Sci-Fi (3)", "1️⃣"], page.("Movies")
       assert_equal ["Sci-Fi (1)"], page.("Movies", person: FRIEND)
       @store.items << item("Appam", "Recipes", nil, ME).tap { |link| link.id = format("%032x", 5) }
       assert_equal ["All (4)", "Movies (3)", "Recipes (1)"], page.(seen: "u")
+    end
+
+    # 12 links directly in Movies and one in each of 11 deeper branches
+    def with_direct_links
+      with_revisits
+      paths = [["Movies"]] * 12 + (1..11).map { |number| ["Movies", format("Part %02d", number)] }
+      @store.items = paths.map.with_index(1) do |path, number|
+        item("Link #{number}", path[0], path[1], ME).tap { |link| link.id = format("%032x", number) }
+      end
+      @browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users, revisits: @revisits)
+    end
+
+    def test_pages_of_direct_links_keep_the_buttons_of_the_next_level
+      with_direct_links
+      first = @browser.branch(["Movies"], user_id: nil, viewer: ME)
+      second = tap(first, "Next ▶")
+      assert_equal (1..10).map { |number| "Link #{number}" }, titles(first)
+      assert_equal ["Link 11", "Link 12"], titles(second)
+      assert_equal "Movies (everyone), page 2", second.text.lines.first.chomp
+      [first, second].each do |view|
+        assert_equal ["All (23)"], labels(view).first
+        assert_equal 11, labels(view).flatten.grep(/Part/).size
+        assert_equal ["⬅ Domains"], labels(view).last
+      end
+      assert_equal first, tap(second, "◀ Back")
+    end
+
+    def test_a_direct_link_that_was_just_deleted_or_done
+      with_direct_links
+      ["", ".u"].each do |group|
+        page = @browser.branch(["Movies"], user_id: nil, viewer: ME, seen: group[1]).rows.first.first[:callback_data].sub("list", "subs")
+        view = @browser.open(page, viewer: ME, text: nil, without: format("%032x", 4))
+        refute_includes titles(view), "Link 4"
+        assert_equal 10, titles(view).size
+      end
+      second = tap(@browser.branch(["Movies"], user_id: nil, viewer: ME, seen: "u"), "Next ▶")
+      page = LinkButtons.parse(second.rows.flatten.find { |button| button[:text] == "1️⃣1️⃣" }[:callback_data]).last
+      view = @browser.open(page, viewer: ME, text: nil, done: format("%032x", 12)) # it was alone on page 2, link 1 is done
+      assert_equal (2..11).map { |number| "Link #{number}" }, titles(view)
+      assert_equal ["All (21)"], labels(view).first
+    end
+
+    def test_direct_links_without_a_deeper_branch_for_this_person
+      @store.items = [item("A", "Movies", nil, ME), item("B", "Movies", "Crime", FRIEND)]
+      view = new_browser.branch(["Movies"], user_id: ME, viewer: ME)
+      assert_equal [["1️⃣"], ["⬅ Domains"]], labels(view)
+      refute_includes view.text, "Tap a section"
     end
 
     # Opens everything that can be reached from the categories, down to the 5th level.
@@ -423,7 +473,7 @@ module KalavaraStash
       buttons.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 }
       data = buttons.first.first[:callback_data]
       assert_equal [:open, id.delete("-"), page], LinkButtons.parse(data)
-      ["r:page:12:-", "find:0:0", "only:1a2b3c4d:0:0"].each { |list| assert_equal list, LinkButtons.parse("d:#{'A' * 22}:#{list}")&.last }
+      ["r:page:12:-", "find:0:0", "only:1a2b3c4d:0:0", "subs:1a2b3c4d.u:0:1"].each { |list| assert_equal list, LinkButtons.parse("d:#{'A' * 22}:#{list}")&.last }
       ["i:abc:#{page}", "i:#{'A' * 22}:else", "x:#{'A' * 22}:#{page}", page, nil].each { |other| assert_nil LinkButtons.parse(other) }
 
       # The ticks under older messages

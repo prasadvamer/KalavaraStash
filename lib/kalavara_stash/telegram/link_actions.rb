@@ -100,7 +100,8 @@ module KalavaraStash
     # it is too long, the full text comes alone. Then the first line of the list stays: the
     # word of a search is only there.
     def show_under_list(query, short, full, rows)
-      list = list_and_selected(query).first
+      # The buttons of the deeper branches go away, so the line about them goes too.
+      list = list_and_selected(query).first&.delete_suffix("\n\n#{Texts["lists.choose_or_number"]}")
       line = Texts["lists.separator"]
       text = list ? "#{list}\n\n#{line}\n#{short}" : full
       text = "#{list.lines.first.chomp}\n\n#{line}\n#{full}" if text.size > MessageHandler::MESSAGE_LIMIT

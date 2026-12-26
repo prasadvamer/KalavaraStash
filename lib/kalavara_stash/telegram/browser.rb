@@ -22,6 +22,7 @@ module KalavaraStash
 
     PAGE_SIZE = 10
     # subs: open a branch, list: all links in it, only: the links that are in no deeper branch
+    # (only is for buttons under older messages: now subs shows these links too)
     # new: the latest links, every: the same, but opened from the categories
     # ".u" or ".w" behind it: see "seen" above
     BUTTON = /\A(?:(cats|new|every|find)|(subs|list|only):(\h{8}))(?:\.([uw]))?:(\d{1,20}):(\d{1,4})\z/
@@ -57,7 +58,7 @@ module KalavaraStash
       if branch_kind
         path = @taxonomy.branches.find { |branch| code(branch) == code }
         return unless path
-        return branch(path, **pages) if branch_kind == "subs"
+        return branch(path, done: done, without: without, **pages) if branch_kind == "subs"
 
         return links(path, only: branch_kind == "only", done: done, without: without, **pages)
       end
@@ -84,19 +85,23 @@ module KalavaraStash
       view
     end
 
-    # The next level of the tree, or the links when there is no deeper level.
-    def branch(path, user_id:, viewer:, page: 0, seen: nil)
+    # The next level of the tree, with the links that are in no deeper branch above it. Only
+    # links when there is no deeper level.
+    def branch(path, user_id:, viewer:, page: 0, seen: nil, done: nil, without: nil)
       # Somebody else can have deeper branches here, then the page says "nothing found".
-      return links(path, user_id: user_id, viewer: viewer, page: page, seen: seen) if @taxonomy.children(path).empty?
+      return links(path, user_id: user_id, viewer: viewer, page: page, seen: seen, done: done, without: without) if @taxonomy.children(path).empty?
 
-      groups = by_seen(user_id, viewer, path) if seen
+      groups = by_seen(user_id, viewer, path, done: done, without: without) if seen
       tree = tree_of(user_id, groups, seen)
       buttons = branch_buttons(tree, path, user_id, seen)
-      direct = tree.direct(path)
-      buttons << button(Texts["list_buttons.only_here", count: direct], target("only", path, seen), user_id) if direct.positive?
-      view = choices(heading(Taxonomy.text(path), user_id, viewer, seen), buttons, target("subs", path, seen), user_id, page, seen)
-      # With only one button, "All" would show the same links.
-      view.rows.unshift([button(Texts["list_buttons.all", count: tree.total(path)], target("list", path, seen), user_id)]) if buttons.size > 1
+      view = if tree.direct(path).positive?
+               direct_links(path, buttons, user_id, viewer, page, groups: groups, seen: seen, without: without)
+             else
+               choices(heading(Taxonomy.text(path), user_id, viewer, seen), buttons, target("subs", path, seen), user_id, page, seen)
+             end
+      # With only one button and no links, "All" would show the same links.
+      all = button(Texts["list_buttons.all", count: tree.total(path)], target("list", path, seen), user_id)
+      view.rows.unshift([all]) if buttons.size > 1 || (buttons.any? && tree.direct(path).positive?)
       view.rows << back(path, user_id, seen)
       view
     end
@@ -128,13 +133,25 @@ module KalavaraStash
 
     private
 
+    # A page with the links that are in no deeper branch, and the buttons of all deeper branches.
+    def direct_links(path, buttons, user_id, viewer, page, groups:, seen:, without:)
+      groups &&= groups.transform_values { |items| items.select { |item| item.path == path } }
+      view = results(Taxonomy.text(path), "subs", user_id, viewer, page, path: path, seen: seen, without: without, groups: groups) do |options|
+        @store.in_branch(path, only: true, **options)
+      end
+      return view if buttons.empty?
+
+      View.new("#{view.text}\n\n#{Texts["lists.choose_or_number"]}", in_rows(buttons) + view.rows)
+    end
+
     # A page of links. The block gets the options for the store. With seen we choose the
     # links ourselves, because only the revisits know what is done.
-    def results(title, kind, user_id, viewer, page, path: nil, seen: nil, done: nil, without: nil, &fetch)
+    # groups: from by_seen, when we have them already
+    def results(title, kind, user_id, viewer, page, path: nil, seen: nil, done: nil, without: nil, groups: nil, &fetch)
       if seen
         # Only Notion knows which links have the word of a search.
         found = fetch.call({ user_id: user_id, offset: 0, limit: ALL_FOUND }) if kind == "find"
-        groups = by_seen(user_id, viewer, path, only: kind == "only", done: done, without: without, links: found)
+        groups ||= by_seen(user_id, viewer, path, only: kind == "only", done: done, without: without, links: found)
         # The last link of the last page can be gone.
         page = page.clamp(0, [groups[seen].size - 1, 0].max / PAGE_SIZE)
       end
@@ -170,11 +187,11 @@ module KalavaraStash
       return View.new(empty(top, seen), []) if buttons.empty?
 
       rows = buttons.drop(page * PAGE_SIZE).first(PAGE_SIZE)
-      per_row = rows.all? { |button| button[:text].size <= SHORT_LABEL } ? 3 : 2
-      rows = rows.each_slice(per_row).to_a
       View.new(Texts["lists.choose", heading: top],
-               rows + pager(target, user_id, page, more: buttons.size > (page + 1) * PAGE_SIZE))
+               in_rows(rows) + pager(target, user_id, page, more: buttons.size > (page + 1) * PAGE_SIZE))
     end
+
+    def in_rows(buttons) = buttons.each_slice(buttons.all? { |button| button[:text].size <= SHORT_LABEL } ? 3 : 2).to_a
 
     def heading(title, user_id, viewer, seen = nil, page: 0)
       whose = if user_id.nil? then (@users.tailored? ? @users.all_names : Texts["lists.everyone"])
