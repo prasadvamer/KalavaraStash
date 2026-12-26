@@ -313,6 +313,8 @@ docker compose run --rm kalavarastash ruby test/all_test.rb
 1. Push this folder to a GitHub repository. `.env` is ignored by git, so your keys stay on your computer.
 2. On [Render](https://dashboard.render.com/) choose New -> Blueprint and select the repository. Render reads `render.yaml` and asks for your keys.
 
+After that, every push to `main` deploys the bot (`branch` and `autoDeployTrigger` in `render.yaml`). Render asks for the keys and `OPENROUTER_MODEL` only once: change them later in the dashboard, under Environment.
+
 The bot sees that it runs on Render and switches to webhook mode. A free service sleeps after 15 minutes without messages. The next message wakes it, which takes about a minute.
 
 **Revisits on a free service:** a sleeping bot sends nothing. The revisits come late, when somebody wakes the bot with a message. For revisits on time, use a paid plan or let an uptime service open the address of the bot every 10 minutes.

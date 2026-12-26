@@ -131,6 +131,8 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 2. [Render dashboard](https://dashboard.render.com/) തുറന്ന് New -> Blueprint തിരഞ്ഞെടുത്ത് ആ repository കൊടുക്കുക.
 3. Render ചോദിക്കുമ്പോൾ `.env`-ലെ അതേ values കൊടുക്കുക.
 
+അതിനുശേഷം `main`-ലേക്ക് push ചെയ്യുമ്പോഴെല്ലാം Render തനിയെ deploy ചെയ്യും. Keys-ഉം `OPENROUTER_MODEL`-ഉം പിന്നീട് മാറ്റാൻ Render dashboard-ലെ Environment തുറക്കുക.
+
 15 മിനിറ്റ് message ഒന്നും വന്നില്ലെങ്കിൽ free service ഉറങ്ങും (sleep). അടുത്ത message വരുമ്പോൾ ഉണരും. അതിന് ഏകദേശം ഒരു മിനിറ്റ് എടുക്കും.
 
 ഒരേ token ഉപയോഗിച്ച് computer-ലും Render-ലും ഒരേസമയം bot run ചെയ്യരുത്. Computer-ൽ start ചെയ്താൽ Render-ലെ bot-ന് messages കിട്ടാതാകും. അത് ശരിയാക്കാൻ Render-ലെ service restart ചെയ്യുക.

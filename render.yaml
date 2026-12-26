@@ -4,6 +4,8 @@ services:
     name: kalavarastash
     runtime: docker
     plan: free
+    branch: main
+    autoDeployTrigger: commit # every push to main deploys the bot
     healthCheckPath: /
     # The same settings as in .env.example, which explains them. Only WEBHOOK_URL is missing:
     # the bot uses the address that Render provides.
