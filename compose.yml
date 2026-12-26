@@ -5,7 +5,7 @@ services:
     build: .
     image: kalavarastash-bot
     init: true         # makes Ctrl+C / "docker compose stop" quick and clean
-    env_file: .env
+    env_file: ${ENV_FILE:-.env} # another file for production, see "Run production on your computer" in the README
     restart: unless-stopped
     volumes:
       - .:/app         # use the code from this folder, so edits only need a restart

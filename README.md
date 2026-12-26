@@ -430,6 +430,28 @@ The bot sees that it runs on Render and switches to webhook mode. A free service
 
 Use one place at a time, otherwise revisits can arrive twice. Starting the bot locally with the same token removes the webhook, and the Render copy then gets no messages. Restart the Render service to switch back, or create a second bot for testing.
 
+## Run production on your computer
+
+Put all values of production in a file `.env.prod`, with the same names as in `.env`. Git ignores it. `-p prod-kalavara-stash` gives it its own project name, so it stays separate from your local bot.
+
+```bash
+ENV_FILE=.env.prod docker compose -p prod-kalavara-stash up -d       # start in the background, also after a change in .env.prod
+ENV_FILE=.env.prod docker compose -p prod-kalavara-stash logs -f     # show the log, Ctrl+C leaves it
+ENV_FILE=.env.prod docker compose -p prod-kalavara-stash restart     # after a change of the code
+ENV_FILE=.env.prod docker compose -p prod-kalavara-stash down        # stop and remove it
+```
+
+Run one script with the values of production, for example one from `scripts/`:
+
+```bash
+docker compose -p prod-kalavara-stash run --rm --env-from-file .env.prod kalavarastash ruby scripts/<name>.rb
+```
+
+- **Suspend the service on Render first.** Both use the same Telegram token, and only one of them gets the messages. To go back, run `down` and resume the service.
+- **Stop your local bot first** with `docker compose stop`, because both use the same `data` folder.
+- **Do not use `--env-file`.** It looks similar, but its values do not reach the bot.
+- For a script, every value that is missing in `.env.prod` comes from `.env`. So check that the `NOTION_` values are there.
+
 ## How it works
 
 | File | Job |
