@@ -183,6 +183,11 @@ keyboard:
   # When: in the empty input field above the buttons.
   placeholder: "Send a link or a text"
 
+  # When: with auto_delete, after /start and after a tap on a button that chooses whose links
+  # to show. This message stays in the chat, because Telegram removes the buttons together with
+  # the message that brought them. A new one replaces the old one.
+  line: "👋 Send me a link or text for later, I'll manage it for you!"
+
   # When: a button that the bot does not know any more, for example after a name was changed.
   old: "This button is old. Here are the new ones."
 

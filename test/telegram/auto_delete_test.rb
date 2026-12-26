@@ -1,4 +1,5 @@
 require "stringio"
+require "tmpdir"
 require_relative "../test_helper"
 require_relative "../revisits/revisit_fakes"
 require_relative "../../lib/kalavara_stash/links/metadata"
@@ -13,11 +14,12 @@ module KalavaraStash
     FRIEND = 3
     STRANGER = 9
     LINK = "0123abcd0123abcd0123abcd0123abcd".freeze
+    LINE = "👋 Send me a link or text for later, I'll manage it for you!".freeze
     COMMAND = 1 # the message id of everything that the user sends
 
     class FakeApi
       attr_reader :sent, :edited, :deleted
-      attr_accessor :delete_error
+      attr_accessor :delete_error, :send_error
 
       def initialize
         @sent = []
@@ -27,6 +29,8 @@ module KalavaraStash
 
       # The first message of the bot has the id 101.
       def send_message(**message)
+        raise send_error if send_error
+
         @sent << message
         Struct.new(:message_id).new(100 + @sent.size)
       end
@@ -81,6 +85,7 @@ module KalavaraStash
       @seconds = 0
       logger = Log.build("info", default: "info", io: @log)
       @auto_delete = AutoDelete.new(api: @api, seconds: { error: 20, result: 60, list: 120 }, logger: logger, clock: -> { @seconds })
+      @logger = logger
       @handler = MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new, categorizer: FakeCategorizer.new,
                                     metadata: Metadata.new(http: FakeHttp.new("example.com" => fixture("article.html"))),
                                     users: Users.new(allowed_ids: [ME, FRIEND]), logger: logger, revisits: @revisits,
@@ -256,32 +261,104 @@ module KalavaraStash
 
     # --- The buttons at the bottom ---
 
-    def test_most_temporary_messages_do_not_bring_the_buttons_at_the_bottom
-      send_text("/nonsense")
-      refute @api.sent.last.key?(:reply_markup)
-      send_text("/search")
-      refute @api.sent.last.key?(:reply_markup)
-      ["/help", Texts["keyboard.help"]].each do |help|
-        send_text(help)
-        assert @api.sent.last[:reply_markup].key?(:keyboard), help
+    def test_temporary_messages_do_not_bring_the_buttons_at_the_bottom
+      ["/nonsense", "/search", "/help", Texts["keyboard.help"]].each.with_index(1) do |text, count|
+        send_text(text)
+        assert_equal count, @api.sent.size, text # no line either
+        refute @api.sent.last.key?(:reply_markup), text
       end
-      send_text(Texts["keyboard.all"])
-      assert @api.sent.last[:reply_markup].key?(:keyboard)
     end
 
-    def test_start_brings_the_buttons_at_the_bottom_and_disappears
+    def test_start_disappears_but_the_line_with_the_buttons_stays
       send_text("/start")
-      assert_equal 1, @api.sent.size
+      assert_equal 2, @api.sent.size
+      refute @api.sent.first.key?(:reply_markup)
+      assert_equal LINE, @api.sent.last[:text]
       assert @api.sent.last[:reply_markup].key?(:keyboard)
       assert_deleted_at 119, COMMAND
-      assert_deleted_at 120, COMMAND, 101
+      assert_deleted_at 9999, COMMAND, 101
     end
 
-    def test_start_keeps_the_choice
-      send_text(Texts["keyboard.mine"])
+    def test_a_choice_disappears_and_brings_a_new_line
+      send_text("/start") # 101, and the line 102
+      send_text(Texts["keyboard.mine"]) # 103, and the line 104
+      refute @api.sent[2].key?(:reply_markup)
+      assert_equal LINE, @api.sent.last[:text]
+      assert_includes bottom_labels, Texts["keyboard.chosen", label: Texts["keyboard.mine"]]
+      assert_equal [102], @api.deleted
+      wait_until 9999
+      assert_equal [COMMAND, 101, 102, 103], @api.deleted.sort
+      send_text("/start") # keeps the choice
+      assert_includes bottom_labels, Texts["keyboard.chosen", label: Texts["keyboard.mine"]]
+    end
+
+    def test_the_old_line_stays_when_the_new_one_cannot_be_sent
       send_text("/start")
-      labels = @api.sent.last[:reply_markup][:keyboard].flatten.map { |button| button[:text] }
-      assert_includes labels, Texts["keyboard.chosen", label: Texts["keyboard.mine"]]
+      @api.send_error = Faraday::ConnectionFailed.new("https://api.telegram.org/botSECRET")
+      send_text("/start")
+      assert_empty @api.deleted
+      refute_includes @log.string, "SECRET"
+
+      @api.send_error = nil
+      send_text("/start")
+      assert_equal [102], @api.deleted
+    end
+
+    def test_a_line_that_cannot_be_deleted_stops_nothing
+      send_text("/start")
+      @api.delete_error = Faraday::ConnectionFailed.new("https://api.telegram.org/botSECRET")
+      send_text("/start")
+      assert_includes @log.string, "Could not delete the old line"
+      refute_includes @log.string, "SECRET"
+
+      @api.delete_error = nil
+      send_text("/start")
+      assert_equal [104], @api.deleted # not 102 again
+    end
+
+    def test_each_chat_has_its_own_line
+      send_text("/start")
+      send_text("/start", from: FRIEND)
+      assert_empty @api.deleted
+    end
+
+    def test_no_line_in_a_group
+      send_text("/start", chat: -5)
+      send_text(Texts["keyboard.mine"], chat: -5)
+      assert_equal 2, @api.sent.size
+      refute(@api.sent.any? { |message| message.key?(:reply_markup) })
+    end
+
+    def test_the_line_is_replaced_after_a_restart
+      with_line_file do |path|
+        send_text("/start")
+        restart_with(path)
+        send_text("/start")
+        assert_equal [102], @api.deleted
+      end
+    end
+
+    def test_a_broken_file_stops_nothing
+      with_line_file do |path|
+        ["{broken", "[]", "1", "", "{\"1\": \"102\"}", "\xFF"].each do |content|
+          File.write(path, content)
+          restart_with(path)
+          send_text("/start")
+          assert_equal LINE, @api.sent.last[:text], content.inspect
+        end
+        assert_empty @api.deleted
+        assert_includes @log.string, "Cannot read button_lines.json"
+      end
+    end
+
+    def test_a_file_that_cannot_be_written_stops_nothing
+      with_line_file do |path|
+        File.write(path, "")
+        restart_with(File.join(path, "button_lines.json")) # path is a file, not a folder
+        2.times { send_text("/start") }
+        assert_equal [102], @api.deleted # still known in memory
+        assert_includes @log.string, "Cannot write button_lines.json"
+      end
     end
 
     def test_start_without_auto_delete_is_one_message_with_the_buttons
@@ -289,14 +366,6 @@ module KalavaraStash
       send_text("/start")
       assert_equal 1, @api.sent.size
       assert @api.sent.last[:reply_markup].key?(:keyboard)
-    end
-
-    def test_the_choice_brings_the_buttons_at_the_bottom_and_disappears
-      send_text(Texts["keyboard.mine"])
-      assert_equal 1, @api.sent.size
-      assert @api.sent.last[:reply_markup].key?(:keyboard)
-      assert_deleted_at 119, COMMAND
-      assert_deleted_at 120, COMMAND, 101
     end
 
     def test_a_choice_without_auto_delete_brings_the_buttons_itself
@@ -320,9 +389,25 @@ module KalavaraStash
 
     def add_link = @store.save(title: "Appam", url: "https://example.com/a", path: %w[Recipes Breakfast], saved_by_id: ME)
 
-    def send_text(text, from: ME)
+    def bottom_labels = @api.sent.last[:reply_markup][:keyboard].flatten.map { |button| button[:text] }
+
+    # A file outside of the real data folder, already in use by the handler.
+    def with_line_file
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "button_lines.json")
+        restart_with(path)
+        yield path
+      end
+    end
+
+    # After a restart only the file knows the line.
+    def restart_with(path)
+      @handler.instance_variable_set(:@button_lines, ButtonLines.new(path: path, logger: @logger))
+    end
+
+    def send_text(text, from: ME, chat: from)
       user = { id: from, is_bot: false, first_name: "Test" }
-      @handler.handle(Telegram::Bot::Types::Message.new(message_id: COMMAND, date: 0, chat: { id: from, type: "private" }, from: user, text: text))
+      @handler.handle(Telegram::Bot::Types::Message.new(message_id: COMMAND, date: 0, chat: { id: chat, type: chat.negative? ? "group" : "private" }, from: user, text: text))
     end
 
     def tap(data, message_id)

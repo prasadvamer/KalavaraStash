@@ -314,7 +314,8 @@ With `auto_delete: true` the chat stays clean. The times are whole numbers of se
 Everything else stays: the links and texts that you send, "Saved" messages, revisits, the result of `/reclassify`, the question what a link is about, and suggestions to change the category tree.
 
 - When a question disappears, the bot does not wait for its answer any more. Your next text is saved as usual.
-- `/start`, `/help` and the message about whose links you see bring the buttons at the bottom. Telegram can hide the buttons when that message disappears. Send `/start` to see them again, or type the commands.
+- One short line stays: "👋 Send me a link or text for later, I'll manage it for you!" It holds the buttons at the bottom, because Telegram removes the buttons together with the message that brought them. It comes after `/start` and after you choose whose links you see, and the bot then deletes the older line. If you delete it yourself, send `/start` to see the buttons again.
+- The bot remembers this line in `data/button_lines.json`, also after a restart. On Render the file is lost when the service starts again, so an older line can stay there. Telegram does not let the bot delete a line that is older than 48 hours.
 - The times are only in memory. Messages that wait while the bot restarts stay in the chat.
 - In a group, the bot can delete your commands only when it is an admin that may delete messages.
 
@@ -380,6 +381,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/telegram/bottom_keyboard.rb` | The buttons at the bottom of the chat |
 | `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with categories and links, and their buttons |
 | `lib/kalavara_stash/telegram/auto_delete.rb` | Deletes temporary messages after some time |
+| `lib/kalavara_stash/telegram/button_lines.rb` | Remembers which message holds the buttons at the bottom |
 | `lib/kalavara_stash/telegram/link_actions.rb`, `lib/kalavara_stash/telegram/link_buttons.rb` | The numbers under a list, and the link that you choose with them (part of the message handler) |
 | `lib/kalavara_stash/telegram/numbers.rb` | The coloured numbers in lists and on buttons |
 | `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |

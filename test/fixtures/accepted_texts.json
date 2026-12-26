@@ -48,6 +48,7 @@
   "keyboard.chosen": "● {label}",
   "keyboard.not_chosen": "○ {label}",
   "keyboard.placeholder": "Send a link or a text",
+  "keyboard.line": "👋 Send me a link or text for later, I'll manage it for you!",
   "keyboard.old": "This button is old. Here are the new ones.",
   "old_keyboard.recent": "🕒 Recent",
   "old_keyboard.categories": "🗂 Categories",

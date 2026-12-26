@@ -2,6 +2,7 @@ require "set"
 require_relative "bottom_keyboard"
 require_relative "../brain/brain_actions"
 require_relative "browser"
+require_relative "button_lines"
 require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
 require_relative "fix_actions"
@@ -50,9 +51,11 @@ module KalavaraStash
     # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
     # auto_delete: an AutoDelete, or nil when every message stays in the chat.
+    # button_lines: the ButtonLines, only used with auto_delete.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
                    brain: nil, web_search: nil, last_error: LastError.new, auto_delete: nil,
+                   button_lines: ButtonLines.new,
                    background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
       @store = store
@@ -71,6 +74,7 @@ module KalavaraStash
       @background = background
       @pause = pause
       @auto_delete = auto_delete
+      @button_lines = button_lines
       @sorting = false # true while saved links are sorted again
       @learning = Mutex.new # one guide at a time
       @suggested = Set.new # changes of the tree that we already asked about
@@ -195,8 +199,8 @@ module KalavaraStash
 
     def run_command(chat_id, user_id, command, args)
       case command
-      when "/start" then reply(chat_id, start(user_id), temporary: :list, keyboard: true)
-      when "/help" then reply(chat_id, help(user_id), temporary: :list, keyboard: true)
+      when "/start" then reply_with_buttons(chat_id, start(user_id))
+      when "/help" then reply(chat_id, help(user_id), temporary: :list)
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
         reply(chat_id, @status.text, temporary: :result)
@@ -529,7 +533,7 @@ module KalavaraStash
 
     # A button at the bottom of the chat. page: see BottomKeyboard::PAGES
     def press_bottom_button(chat_id, user_id, page)
-      page == "help" ? reply(chat_id, help(user_id), temporary: :list, keyboard: true) : show(chat_id, user_id, "/#{page}", "")
+      page == "help" ? reply(chat_id, help(user_id), temporary: :list) : show(chat_id, user_id, "/#{page}", "")
     end
 
     # whose: a user id, or nil for all
@@ -541,7 +545,7 @@ module KalavaraStash
              elsif whose == user_id then Texts["choice.mine", word: word]
              else Texts["choice.person", word: word, name: @users.name(whose)]
              end
-      reply(chat_id, text, temporary: :list, keyboard: true) # with the dot in the right place
+      reply_with_buttons(chat_id, text) # with the dot in the right place
     end
 
     def all_links
@@ -591,11 +595,11 @@ module KalavaraStash
     # temporary: :error, :result or :list when the message may disappear, see AutoDelete.
     # When in doubt, leave it out: then the message stays.
     # on_delete: is called when a temporary message disappears.
-    # keyboard: true when a temporary message brings the bottom keyboard too. Telegram can hide
-    # the keyboard when that message is deleted, so the other temporary ones leave it alone.
-    def reply(chat_id, text, entities: nil, reply_markup: nil, temporary: nil, on_delete: nil, keyboard: false)
+    # A temporary message never brings the bottom keyboard, because Telegram removes the
+    # keyboard together with the message that brought it. See #reply_with_buttons.
+    def reply(chat_id, text, entities: nil, reply_markup: nil, temporary: nil, on_delete: nil)
       reply_markup ||= bottom_keyboard(chat_id)
-      reply_markup = nil if @auto_delete && temporary && !keyboard && reply_markup&.key?(:keyboard)
+      reply_markup = nil if @auto_delete && temporary && reply_markup&.key?(:keyboard)
       parts = text.scan(/.{1,#{MESSAGE_LIMIT}}(?:\n|\z)|.{1,#{MESSAGE_LIMIT}}/m)
       parts.each.with_index(1) do |part, number|
         options = { entities: (entities if number == 1), reply_markup: (reply_markup if number == parts.size) }.compact
@@ -608,6 +612,32 @@ module KalavaraStash
       log_temporary_error(chat_id, text) if temporary == :error
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.error("Could not send a reply (#{e.class})")
+    end
+
+    # For an answer that also shows the bottom keyboard or changes it. With auto_delete the
+    # answer disappears, and a short line below it holds the keyboard and stays.
+    def reply_with_buttons(chat_id, text)
+      reply(chat_id, text, temporary: :list)
+      send_button_line(chat_id) if @auto_delete
+    end
+
+    # Only one line stays in a chat. The old one goes when the new one is there, so the
+    # keyboard is never gone, also when sending fails.
+    def send_button_line(chat_id)
+      return unless (keyboard = bottom_keyboard(chat_id))
+
+      sent = @api.send_message(chat_id: chat_id, text: Texts["keyboard.line"], reply_markup: keyboard)
+      old = @button_lines.replace(chat_id, sent.message_id)
+      delete_button_line(chat_id, old) if old
+    rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
+      @logger.error("Could not send the line with the buttons (#{e.class})")
+    end
+
+    # It can fail: the user deleted the line, or it is older than 48 hours.
+    def delete_button_line(chat_id, message_id)
+      @api.delete_message(chat_id: chat_id, message_id: message_id)
+    rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
+      @logger.warn("Could not delete the old line with the buttons (#{e.class})")
     end
 
     def expire(chat_id, message_id, kind, on_delete: nil)

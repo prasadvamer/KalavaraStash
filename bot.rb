@@ -13,6 +13,7 @@ require_relative "lib/kalavara_stash/categorizer/categorizer"
 require_relative "lib/kalavara_stash/features"
 require_relative "lib/kalavara_stash/log"
 require_relative "lib/kalavara_stash/telegram/auto_delete"
+require_relative "lib/kalavara_stash/telegram/button_lines"
 require_relative "lib/kalavara_stash/telegram/message_handler"
 require_relative "lib/kalavara_stash/links/metadata"
 require_relative "lib/kalavara_stash/links/web_search"
@@ -152,6 +153,7 @@ handler = KalavaraStash::MessageHandler.new(
   web_search: web_search,
   last_error: last_error,
   auto_delete: auto_delete,
+  button_lines: KalavaraStash::ButtonLines.new(path: KalavaraStash::ButtonLines::FILE, logger: logger),
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
 
