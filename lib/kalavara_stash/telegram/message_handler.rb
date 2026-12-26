@@ -162,7 +162,7 @@ module KalavaraStash
       scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
       return finish(message) { choose_scope(chat_id, message.from.id, scopes[text]) } if scopes.key?(text)
       group = BottomKeyboard.next_group(text)
-      return finish(message) { choose_group(chat_id, message.from.id, group) } if group
+      return finish(message, at_once: true) { choose_group(chat_id, message.from.id, group) } if group
       return if asked_date && answer_date(chat_id, message, text, asked_date)
       return if fixing && answer_fix(chat_id, message, text, fixing)
 
@@ -171,8 +171,12 @@ module KalavaraStash
 
     # Does the work for a command or a button at the bottom. The message of the user is
     # temporary too, but it stays when the work failed.
-    def finish(message)
+    # at_once: do not wait. A tap sends the label of the button, and that is the old choice: next
+    # to the answer with the new choice it only confuses.
+    def finish(message, at_once: false)
       yield
+      return @auto_delete&.delete_now(message.chat.id, message.message_id) if at_once
+
       @auto_delete&.add(message.chat.id, message.message_id, :result)
     end
 

@@ -282,6 +282,7 @@ When you press **✅ Done** for a revisit, that link counts as done. You can als
 
 One button at the bottom of the chat chooses which links you see. Each tap goes to the next choice: **👁 All** -> **👀 To do** -> **✅ Done** -> **👁 All**.
 
+- The button shows the current choice. After a tap, the bot says the new choice and the button changes to it. Telegram always sends the label that you tapped, so with `auto_delete` the bot deletes that message at once.
 - It counts for the next list from **🕒 Recent**, **🗂 Categories** and **🔍 Search**, together with the person that you chose. The numbers of the categories then count only these links. A list that is already open does not change.
 - Everyone has an own choice. After a restart the bot shows all links again. The button can show the old choice until you tap it or send `/start`.
 - `/todo` and `/done` count for one page only and do not change the button. Their older names, `/unwatched` and `/watched`, still work.
@@ -314,6 +315,7 @@ With `auto_delete: true` the chat stays clean. The times are whole numbers of se
 | Errors, such as an unknown command. The start of each one is also in the log | `keep_error_seconds` |
 | Short confirmations, such as "Deleted" or "Revisit set", and the answer of `/ai` | `keep_result_seconds` |
 | Your commands and taps on the buttons at the bottom, after their work has ended. When it failed, they stay | `keep_result_seconds` |
+| Your taps on **👁 All**, **👀 To do** or **✅ Done**, after the bot has answered | At once |
 | Lists, and questions such as "Delete?" or "What should I search for?". Each tap starts the time again | `keep_list_seconds` |
 | The answers of `/start`, `/help` and `/myid`, and the message about which links you see | `keep_list_seconds` |
 

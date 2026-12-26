@@ -48,6 +48,12 @@ module KalavaraStash
     # The message stays in the chat.
     def keep(chat_id, message_id) = @lock.synchronize { @waiting.delete([chat_id, message_id]) }
 
+    # Does not wait. Never raises, like #run.
+    def delete_now(chat_id, message_id)
+      keep(chat_id, message_id)
+      delete(chat_id, message_id, Entry.new(:now))
+    end
+
     # Deletes everything whose time is over. Never raises: an error must not stop the thread.
     def run
       take_due.each { |(chat_id, message_id), entry| delete(chat_id, message_id, entry) }

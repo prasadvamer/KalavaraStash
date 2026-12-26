@@ -298,9 +298,36 @@ module KalavaraStash
       refute @api.sent[2].key?(:reply_markup)
       assert_equal LINE, @api.sent.last[:text]
       assert_includes bottom_labels, Texts["keyboard.to_do"]
-      assert_equal [102], @api.deleted
+      assert_equal [102, COMMAND], @api.deleted # the tap goes at once
       wait_until 9999
       assert_equal [COMMAND, 101, 102, 103], @api.deleted.sort
+    end
+
+    # The tap sends the old label. Only the answer with the new choice stays for a while.
+    def test_a_tap_on_the_button_for_the_group_leaves_only_the_new_choice
+      [["show_all", "to_do"], ["to_do", "done"], ["done", "show_all"]].each do |old, new|
+        @api.deleted.clear
+        send_text(Texts["keyboard.#{old}"])
+        assert_includes @api.deleted, COMMAND, old
+        assert_equal Texts["choice.#{new}"], @api.sent[-2][:text]
+        assert_includes bottom_labels, Texts["keyboard.#{new}"]
+        refute_includes bottom_labels, Texts["keyboard.#{old}"]
+      end
+    end
+
+    def test_a_tap_that_cannot_be_deleted_stops_nothing
+      @api.delete_error = Faraday::ConnectionFailed.new("https://api.telegram.org/botSECRET")
+      send_text(Texts["keyboard.show_all"])
+      assert_includes bottom_labels, Texts["keyboard.to_do"]
+      assert_includes @log.string, "Could not delete a message"
+      refute_includes @log.string, "SECRET"
+    end
+
+    def test_a_tap_on_the_button_for_the_group_stays_without_auto_delete
+      @handler.instance_variable_set(:@auto_delete, nil)
+      send_text(Texts["keyboard.show_all"])
+      assert_empty @api.deleted
+      assert_includes bottom_labels, Texts["keyboard.to_do"]
     end
 
     def test_the_old_line_stays_when_the_new_one_cannot_be_sent
