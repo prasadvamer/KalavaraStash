@@ -174,7 +174,6 @@ Commands അയച്ചാലും buttons അമർത്തുമ്പോ�
 - `/categories Recipes Desserts`: ആ sub-category-യിലെ links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
-- `/who`: ഈ bot ഉപയോഗിക്കുന്നവരുടെ പേരുകൾ
 - `/ai`: AI, web search, Notion എന്നിവ ഇപ്പോൾ പ്രവർത്തിക്കുന്നുണ്ടോ എന്നും എത്ര ഉപയോഗിച്ചു എന്നും
 - `/categories AI Agents`: കൂടുതൽ ഉള്ളിലുള്ള category-യും ഇങ്ങനെ നേരിട്ട് തുറക്കാം (4 levels വരെ)
 - `/reclassify`: save ചെയ്ത links AI വീണ്ടും തരംതിരിക്കും. തുടങ്ങുന്നതിനു മുമ്പ് bot ചോദിക്കും. ഒരു category മാത്രം മതിയെങ്കിൽ `/reclassify Technology`

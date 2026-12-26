@@ -63,19 +63,6 @@ words:
   or: "or"
   ampersand: "&"
 
-who:
-  # When: /who, above the names.
-  heading: "Who uses this bot:"
-
-  # When: the same in tailored mode. {count} is the word below for two people, or a number.
-  # This bot is just for you two:
-  heading_tailored: "This bot is just for you {count}:"
-  two: "two"
-
-  # When: one line for each person.
-  # • Person A
-  person: "• {name}"
-
 # --- Menu, /start and /help ----------------------------------------------------------------
 
 # When: in the menu button of Telegram. Start each one with an icon, the same one as in
@@ -89,7 +76,6 @@ commands:
   unwatched: "👀 Links not done yet"
   watched: "✅ Links marked as done"
   delete: "🗑 Delete the link you reply to"
-  who: "🙋 Who uses this bot"
   ai: "🤖 Status of the AI and services"
   reclassify: "🔁 Sort saved links again"
   refresh: "🔄 Reload after editing Notion"
@@ -132,7 +118,6 @@ help:
     👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies. Tap ✅ under a list to mark a link as done
     ✅ /watched - links you marked as done
     🗑 /delete - reply with this to a "Saved" message to delete that link
-    🙋 /who - who uses this bot
     🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
     🔄 /refresh - reload categories after you edit Notion
     🤖 /ai - do the AI, web search and Notion work, and how much is used

@@ -379,13 +379,6 @@ module KalavaraStash
       assert_empty @store.calls
     end
 
-    def test_who
-      @handler.handle(incoming("/who", from: FRIEND))
-      assert_equal "Who uses this bot:\n• PersonA\n• Test", @api.last_text
-      @handler.handle(incoming("/who", from: STRANGER))
-      assert_equal "Sorry, KalavaraStash is a private bot.", @api.last_text
-    end
-
     def test_refresh_reloads_the_categories
       @store.items = [item("A", OWNER)]
       @handler.handle(incoming("/refresh"))
@@ -556,7 +549,7 @@ module KalavaraStash
     end
 
     def test_commands_and_buttons_cancel_the_search
-      ["/who", "❓ Help"].each do |other|
+      ["/help", "❓ Help"].each do |other|
         say("🔍 Search")
         say(other)
         say("hello")
@@ -638,7 +631,7 @@ module KalavaraStash
     end
 
     def test_unknown_commands
-      ["/list Recipes", "/something"].each do |text| # /list existed in an older version
+      ["/list Recipes", "/who", "/something"].each do |text| # /list and /who existed in older versions
         say(text)
         assert_equal "I don't know that command. Try /help", @api.last_text
       end
@@ -656,7 +649,7 @@ module KalavaraStash
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start unwatched watched who], names.sort
+      assert_equal %w[ai categories delete help myid recent reclassify refresh revisits search start unwatched watched], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")
@@ -782,8 +775,6 @@ module KalavaraStash
       say("https://example.com/a", from: FRIEND)
       assert_equal ["Person B", FRIEND], @store.saved.first.values_at(:saved_by, :saved_by_id)
 
-      say("/who")
-      assert_equal "This bot is just for you two:\n• Person A\n• Person B", @api.last_text
       say("/recent @Nobody")
       assert_equal "I don't know @Nobody. Known names: @Person A, @Person B", @api.last_text
 
@@ -824,8 +815,6 @@ module KalavaraStash
       assert_includes @api.last_text, "You, Person A and Person C share the same categories."
       refute_match(/everyone|both|somebody else|%\{/i, @api.last_text)
 
-      say("/who")
-      assert_equal "This bot is just for you 3:\n• Person A\n• Person B\n• Person C", @api.last_text
       say("/recent both")
       assert_equal "Latest links (Person A, Person B & Person C): nothing found.", @api.last_text
       say("/start", from: STRANGER)

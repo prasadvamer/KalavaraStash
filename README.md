@@ -170,7 +170,6 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/unwatched [names]` | The categories with only the links you did not mark as done. `/unwatched Movies` opens one category |
 | `/watched [names]` | The same for the links you marked as done |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
-| `/who` | Names of the people who can use the bot |
 | `/refresh` | Reloads the categories after you edit Notion by hand |
 | `/ai` | Shows if the AI, the web search and Notion work right now, and how much is used, see [Status](#status) |
 | `/myid` | Shows your Telegram user id (works for everyone) |

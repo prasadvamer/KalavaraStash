@@ -267,7 +267,7 @@ module KalavaraStash
     end
 
     def test_a_command_or_a_link_cancels_the_fix
-      ["/who", "https://example.com/b"].each do |other|
+      ["/help", "https://example.com/b"].each do |other|
         start_fix
         say(other)
         say("hello")

@@ -31,7 +31,7 @@ module KalavaraStash
 
     # For the menu button of Telegram, in this order. The descriptions are in
     # config/message_formats.yml, under "commands".
-    COMMANDS = %w[start recent categories search revisits unwatched watched delete who ai reclassify refresh myid help].freeze
+    COMMANDS = %w[start recent categories search revisits unwatched watched delete ai reclassify refresh myid help].freeze
 
     # { "start" => "🚀 Show buttons and help", ... }
     def self.menu = COMMANDS.to_h { |command| [command, Texts["commands.#{command}"]] }
@@ -189,12 +189,6 @@ module KalavaraStash
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
         reply(chat_id, @status.text)
-      when "/who"
-        names = @users.allowed_names
-        heading = if @users.tailored? then Texts["who.heading_tailored", count: @users.two? ? Texts["who.two"] : names.size]
-                  else Texts["who.heading"]
-                  end
-        reply(chat_id, [heading, *names.map { |name| Texts["who.person", name: name] }].join("\n"))
       when "/categories", "/recent", "/search", "/unwatched", "/watched" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
