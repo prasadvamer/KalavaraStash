@@ -1,8 +1,6 @@
 # KalavaraStash: entry point. Start it with: docker compose up
 #
-# The bot can receive messages in two ways:
-#   - long polling: the bot keeps asking Telegram "anything new?" (local use)
-#   - webhook:      Telegram calls our web server (used on Render)
+# The bot uses long polling: it keeps asking Telegram "anything new?".
 
 $stdout.sync = true # show log lines immediately
 
@@ -25,7 +23,6 @@ require_relative "lib/kalavara_stash/categorizer/taxonomy"
 require_relative "lib/kalavara_stash/categorizer/ai_limits"
 require_relative "lib/kalavara_stash/texts"
 require_relative "lib/kalavara_stash/users"
-require_relative "lib/kalavara_stash/telegram/webhook_server"
 
 REQUIRED = %w[TELEGRAM_BOT_TOKEN NOTION_TOKEN NOTION_LINKS_DB_ID].freeze
 
@@ -57,12 +54,8 @@ rescue KalavaraStash::Features::Error => e
   abort e.message
 end
 
-# Render sets RENDER_EXTERNAL_URL by itself (https://your-service.onrender.com).
-webhook_url = env("WEBHOOK_URL") || env("RENDER_EXTERNAL_URL")
-
-# On your own computer (long polling) the log shows every message; on a server only problems.
 begin
-  logger = KalavaraStash::Log.build(env("LOG_LEVEL"), default: webhook_url ? "info" : "debug")
+  logger = KalavaraStash::Log.build(env("LOG_LEVEL"), default: "debug")
 rescue KalavaraStash::Log::Error => e
   abort "#{e.message} Change it in .env."
 end
@@ -178,28 +171,22 @@ if revisits
                                        test_revisits: features.test_revisit_button?).start
 end
 
-if webhook_url
-  KalavaraStash::WebhookServer.new(
-    api: bot.api, token: token, public_url: webhook_url,
-    port: (env("PORT") || 10_000).to_i, handler: handler, logger: logger
-  ).start
-else
-  begin
-    # Telegram refuses long polling while a webhook is set, so remove it first.
-    bot.api.delete_webhook
-    logger.info("Long polling started. Send the bot a link!")
-    bot.listen { |update| handler.handle(update) }
-  rescue Telegram::Bot::Exceptions::ResponseError => e
-    abort "Telegram rejected TELEGRAM_BOT_TOKEN. Check it in .env." if [401, 404].include?(e.error_code)
-    # Telegram had a temporary problem: wait a little and continue.
-    logger.error("Telegram error #{e.error_code}, retrying in 5 seconds")
-    sleep 5
-    retry
-  rescue Faraday::Error => e
-    logger.error("Cannot reach Telegram (#{e.class}), retrying in 5 seconds")
-    sleep 5
-    retry
-  rescue Interrupt
-    logger.info("Stopped")
-  end
+begin
+  # Telegram refuses long polling while a webhook is set, for example by an older copy of the
+  # bot on a server, so remove it first.
+  bot.api.delete_webhook
+  logger.info("Long polling started. Send the bot a link!")
+  bot.listen { |update| handler.handle(update) }
+rescue Telegram::Bot::Exceptions::ResponseError => e
+  abort "Telegram rejected TELEGRAM_BOT_TOKEN. Check it in .env." if [401, 404].include?(e.error_code)
+  # Telegram had a temporary problem: wait a little and continue.
+  logger.error("Telegram error #{e.error_code}, retrying in 5 seconds")
+  sleep 5
+  retry
+rescue Faraday::Error => e
+  logger.error("Cannot reach Telegram (#{e.class}), retrying in 5 seconds")
+  sleep 5
+  retry
+rescue Interrupt
+  logger.info("Stopped")
 end

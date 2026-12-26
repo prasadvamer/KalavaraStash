@@ -123,20 +123,6 @@ docker compose run --rm kalavarastash ruby test/all_test.rb
 
 ഇതിന് internet-ഓ യഥാർത്ഥ keys-ഓ വേണ്ട.
 
-## 7. Render-ൽ deploy ചെയ്യുക (free)
-
-Computer off ആയിരിക്കുമ്പോഴും bot പ്രവർത്തിക്കണമെങ്കിൽ:
-
-1. ഈ folder ഒരു GitHub repository-യിലേക്ക് push ചെയ്യുക.
-2. [Render dashboard](https://dashboard.render.com/) തുറന്ന് New -> Blueprint തിരഞ്ഞെടുത്ത് ആ repository കൊടുക്കുക.
-3. Render ചോദിക്കുമ്പോൾ `.env`-ലെ അതേ values കൊടുക്കുക.
-
-അതിനുശേഷം `main`-ലേക്ക് push ചെയ്യുമ്പോഴെല്ലാം Render തനിയെ deploy ചെയ്യും. Keys-ഉം `OPENROUTER_MODEL`-ഉം പിന്നീട് മാറ്റാൻ Render dashboard-ലെ Environment തുറക്കുക.
-
-15 മിനിറ്റ് message ഒന്നും വന്നില്ലെങ്കിൽ free service ഉറങ്ങും (sleep). അടുത്ത message വരുമ്പോൾ ഉണരും. അതിന് ഏകദേശം ഒരു മിനിറ്റ് എടുക്കും.
-
-ഒരേ token ഉപയോഗിച്ച് computer-ലും Render-ലും ഒരേസമയം bot run ചെയ്യരുത്. Computer-ൽ start ചെയ്താൽ Render-ലെ bot-ന് messages കിട്ടാതാകും. അത് ശരിയാക്കാൻ Render-ലെ service restart ചെയ്യുക.
-
 ## ഉപയോഗിക്കുന്ന വിധം
 
 - Link അയയ്ക്കുക. കൂടെ ഒരു ചെറിയ note-ഉം എഴുതാം.
@@ -190,8 +176,6 @@ Commands അയച്ചാലും buttons അമർത്തുമ്പോ�
 Link save ചെയ്തതിന് താഴെയുള്ള **3 days**, **Friday**, **1 week**, **1 month** അല്ലെങ്കിൽ **Custom** അമർത്തുക. Link-ന്റെ കൂടെ `revisit 3d` എന്ന് എഴുതിയാലും മതി. List-ൽ സ്വന്തം link-ന് **⏰**, മറ്റൊരാളുടെ link-ന് **📌** അമർത്തുക.
 
 ആ ദിവസം രാവിലെ 10:00-ന് (Japan time) revisit വരും. **✅ Done** അമർത്തിയില്ലെങ്കിൽ 18:00-ന് ഒരിക്കൽ കൂടി വരും. `/revisits` അയച്ചാൽ സ്വന്തം list കാണാം.
-
-Render-ന്റെ free plan-ൽ bot sleep ആയിരിക്കുമ്പോൾ revisit വൈകും.
 
 **Test ചെയ്യാൻ:** `config/features.yml`-ൽ `test_revisit_button: true` ആക്കി `docker compose restart` ചെയ്യുക. അപ്പോൾ **🧪 Test revisit** എന്ന button കാണാം. എത്ര മിനിറ്റ് കഴിഞ്ഞ് revisit വരണം എന്ന് `test_revisit_minutes`-ൽ മാറ്റാം (സാധാരണ 1). കഴിഞ്ഞാൽ `false` ആക്കി വീണ്ടും restart ചെയ്യുക.
 

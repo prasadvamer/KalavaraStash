@@ -2,8 +2,8 @@ require "logger"
 
 module KalavaraStash
   # The log of the bot. LOG_LEVEL in .env chooses how much it shows:
-  #   debug - every message, the AI answer, the Notion save and the reply (local default)
-  #   info  - only the start and problems (default on a server, in webhook mode)
+  #   debug - every message, the AI answer, the Notion save and the reply (default)
+  #   info  - only the start and problems
   #   warn, error - even less
   module Log
     LEVELS = %w[debug info warn error].freeze

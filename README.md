@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <a href="https://t.me/kalavarastash_bot">https://t.me/kalavarastash_bot</a> · <a href="https://kalavarastash.onrender.com/">https://kalavarastash.onrender.com/</a>
+  <a href="https://t.me/kalavarastash_bot">https://t.me/kalavarastash_bot</a>
 </p>
 
 > A shared storehouse for everything worth coming back to. Drop it into Telegram, KalavaraStash sorts it into Notion, and brings it back when it's time to revisit. Made for a few people, tailored to each of them.
@@ -87,7 +87,7 @@ For a bot that is tailored for a few people, 2 or more. The texts and buttons th
 
 1. In `.env`, put two or more ids in `ALLOWED_USER_IDS` and a different name for each in `USER_NAMES`, for example `USER_NAMES=111:Person A,222:Person B`. The names stay in `.env` and never go into git.
 2. Set `tailored_mode: true` in `config/features.yml`.
-3. Stop the bot with Ctrl+C and run `docker compose up` again. On Render, add `USER_NAMES` in the dashboard first.
+3. Stop the bot with Ctrl+C and run `docker compose up` again.
 
 With fewer than two ids, or when a name is missing or used twice, the bot does not start and the log says what to change. Find your ids with `/myid` before you turn it on.
 
@@ -203,7 +203,7 @@ Capital letters do not matter. These words are never part of the search, so `/se
 - **AI:** the provider, the first model and its backups. The check does not ask the models of OpenRouter. For OpenRouter also the free requests used today and the money spent, both from OpenRouter itself. The free requests start again at 00:00 UTC (9:00 in Japan).
 - **Web search:** on when the Tavily key works, with the credits used this month and the monthly limit. Otherwise off, and the log says why.
 - **Notion:** the name of the database and the number of items. It stops counting at 300.
-- **Last error:** the most recent problem with the AI, the web search or Notion, in Japan time. It is in `data/last_error.json`, which is not in git, so it is still there after a restart. On Render it is lost with a restart.
+- **Last error:** the most recent problem with the AI, the web search or Notion, in Japan time. It is in `data/last_error.json`, which is not in git, so it is still there after a restart.
 
 ### Deleting links
 
@@ -245,7 +245,7 @@ docker compose run --rm kalavarastash ruby scripts/rename_notion_levels.rb --app
 docker compose up -d
 ```
 
-Do not rename them by hand while the bot runs. If the bot also runs on Render, stop it there first and deploy the new code after the script.
+Do not rename them by hand while the bot runs. If production runs too, stop it first, and build and start it again after the script.
 
 **Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Hobbies` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot. Links that you marked as correct, or corrected, are left out.
 
@@ -349,7 +349,7 @@ Everyone has their own: what you mark as done stays to do for the others. This n
 
 The file `config/features.yml` contains the settings of some features. It is part of the code and goes into git. Run `docker compose restart` after a change.
 
-**Environment variables win.** Each setting can also be a variable with the same name in capital letters, for example `AUTO_DELETE=false` or `WEB_SEARCH_RECLASSIFY=always`. Put it in `.env`, or on Render in the dashboard under Environment. The bot uses the variable first, and the file when the variable is empty or missing. With a value that it cannot use, it takes the file and writes a warning to the log. After a change in `.env`, run `docker compose up -d --force-recreate`.
+**Environment variables win.** Each setting can also be a variable with the same name in capital letters, for example `AUTO_DELETE=false` or `WEB_SEARCH_RECLASSIFY=always`. Put it in `.env`, or in `.env.prod` for production. The bot uses the variable first, and the file when the variable is empty or missing. With a value that it cannot use, it takes the file and writes a warning to the log. After a change in `.env`, run `docker compose up -d --force-recreate`.
 
 | Setting | In the file | What it does |
 |---|---|---|
@@ -363,8 +363,6 @@ The file `config/features.yml` contains the settings of some features. It is par
 | `keep_error_seconds` | `20` | How long errors stay |
 | `keep_result_seconds` | `60` | How long short confirmations and your commands stay |
 | `keep_list_seconds` | `90` | How long lists, questions and the help stay when nobody taps them |
-
-On Render, set the variable, or commit and push a change of the file.
 
 ### Auto-delete
 
@@ -383,7 +381,7 @@ Everything else stays: the links and texts that you send, "Saved" messages, revi
 
 - When a question disappears, the bot does not wait for its answer any more. Your next text is saved as usual.
 - One short line stays: "👋 Send me a link or text for later, I'll manage it for you!" It holds the buttons at the bottom, because Telegram removes the buttons together with the message that brought them. It comes after `/start` and after you choose which links you see, and the bot then deletes the older line. If you delete it yourself, send `/start` to see the buttons again.
-- The bot remembers this line in `data/button_lines.json`, also after a restart. On Render the file is lost when the service starts again, so an older line can stay there. Telegram does not let the bot delete a line that is older than 48 hours.
+- The bot remembers this line in `data/button_lines.json`, also after a restart. Telegram does not let the bot delete a line that is older than 48 hours.
 - The times are only in memory. Messages that wait while the bot restarts stay in the chat.
 - In a group, the bot can delete your commands only when it is an admin that may delete messages.
 
@@ -391,7 +389,7 @@ Everything else stays: the links and texts that you send, "Saved" messages, revi
 
 Every text, icon and button label of the bot is in one file, `config/message_formats.yml`. Above each text you find when it is shown and what it looks like.
 
-- **Change a text:** edit it and save. The bot reads the file again by itself, also for the menu of Telegram, so no restart is needed. On Render, commit and push the change instead.
+- **Change a text:** edit it and save. The bot reads the file again by itself, also for the menu of Telegram, so no restart is needed. Production has its own copy in the image, so build it again there.
 - **Values:** `{name}` is replaced by a value. A part in `[ ]` disappears when a value inside it is not known. A wrong name such as `{nmae}` stays visible in the message, so you can find it.
 - **Mistakes:** while the bot runs, it keeps the last good text and writes the mistake to the log. At the start the file must be correct, otherwise the bot stops and says what is wrong.
 - **Buttons at the bottom of the chat:** a phone shows the old ones until the next message of the bot. Before you change such a label a second time, add the first new one under `old_keyboard`.
@@ -405,7 +403,7 @@ docker compose run --rm -e ACCEPT_TEXTS=1 kalavarastash ruby test/texts_test.rb
 
 ## Logs
 
-On your own computer the log shows every message: what came in, what the AI answered, the Notion save and the reply. On Render it shows only the start, the saved links and problems. Choose another level with `LOG_LEVEL` in `.env`: `debug`, `info`, `warn` or `error`. The log never shows tokens, keys or whole messages, only their first 60 characters.
+The log shows every message: what came in, what the AI answered, the Notion save and the reply. Choose another level with `LOG_LEVEL` in `.env`: `debug`, `info` (only the start, the saved links and problems), `warn` or `error`. The log never shows tokens, keys or whole messages, only their first 60 characters.
 
 ## Tests
 
@@ -416,19 +414,6 @@ docker compose run --rm kalavarastash ruby test/all_test.rb
 ```
 
 (`docker compose` needs a `.env` file to exist. The values may be empty for the tests.)
-
-## Deploy on Render (free)
-
-1. Push this folder to a GitHub repository. `.env` is ignored by git, so your keys stay on your computer.
-2. On [Render](https://dashboard.render.com/) choose New -> Blueprint and select the repository. Render reads `render.yaml` and asks for your keys.
-
-After that, every push to `main` deploys the bot (`branch` and `autoDeployTrigger` in `render.yaml`). Render asks for the keys and `OPENROUTER_MODEL` only once: change them later in the dashboard, under Environment.
-
-The bot sees that it runs on Render and switches to webhook mode. A free service sleeps after 15 minutes without messages. The next message wakes it, which takes about a minute.
-
-**Revisits on a free service:** a sleeping bot sends nothing. The revisits come late, when somebody wakes the bot with a message. For revisits on time, use a paid plan or let an uptime service open the address of the bot every 10 minutes.
-
-Use one place at a time, otherwise revisits can arrive twice. Starting the bot locally with the same token removes the webhook, and the Render copy then gets no messages. Restart the Render service to switch back, or create a second bot for testing.
 
 ## Run production on your computer
 
@@ -454,7 +439,6 @@ Run one script with the values of production, for example one from `scripts/`:
 docker run --rm --env-file .env.prod prod-kalavara-stash ruby scripts/<name>.rb
 ```
 
-- **Suspend the service on Render first.** Both use the same Telegram token, and only one of them gets the messages. To go back, remove the container and resume the service.
 - **After a change of the code:** build, remove and start again. **After a change in `.env.prod`:** remove and start again.
 - **Your local bot** can keep running when it has its own Telegram token. Otherwise stop it first with `docker compose stop`.
 - `--restart unless-stopped` starts the bot again after a crash or when the computer starts. `-v` keeps its small state files, not the code.
@@ -463,7 +447,7 @@ docker run --rm --env-file .env.prod prod-kalavara-stash ruby scripts/<name>.rb
 
 | File | Job |
 |---|---|
-| `bot.rb` | Reads the settings and starts polling or webhook mode |
+| `bot.rb` | Reads the settings and starts the bot |
 | `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
 | `config/ai_limits.yml`, `lib/kalavara_stash/categorizer/ai_limits.rb` | The limits of the Gemini models, and how long `/reclassify` has to wait |
 | `config/message_formats.yml`, `lib/kalavara_stash/texts.rb` | Every text that the bot shows, and the class that reads it |
@@ -501,7 +485,6 @@ docker run --rm --env-file .env.prod prod-kalavara-stash ruby scripts/<name>.rb
 | `lib/kalavara_stash/notion/notion_store.rb` | Saves links to Notion and reads them |
 | `scripts/rename_notion_levels.rb`, `lib/kalavara_stash/notion/level_migration.rb` | Gives the columns of an older Notion database their new names, run once by hand |
 | `scripts/add_prompt_to_brain.rb`, `lib/kalavara_stash/brain/prompt_migration.rb` | Copies the prompt from the code into the Stash Brain, run by hand |
-| `lib/kalavara_stash/telegram/webhook_server.rb` | Small web server for Render |
 
 ## Good to know
 

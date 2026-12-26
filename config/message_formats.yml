@@ -2,7 +2,6 @@
 #
 # How to change a text:
 #   - Edit it here and save. The bot reads the file again by itself, no restart is needed.
-#     (On Render: commit and push the change instead.)
 #   - Change only the text on the right side, never the name on the left side.
 #   - {name} is replaced by a value. A wrong name such as {nmae} stays visible in the message.
 #   - [ ... ] is optional: it disappears when a value inside it is not known. Square brackets

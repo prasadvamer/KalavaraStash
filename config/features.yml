@@ -2,7 +2,7 @@
 # A feature that is missing here is off.
 #
 # Each setting can also be an environment variable with the same name in capital letters, for
-# example AUTO_DELETE=false in .env or on Render. When it is there, it wins over the value here.
+# example AUTO_DELETE=false in .env. When it is there, it wins over the value here.
 
 # Shows the button "🧪 Test revisit" next to the revisit buttons, to try a real revisit
 # without waiting for its day. The bot then looks for revisits every minute instead of
