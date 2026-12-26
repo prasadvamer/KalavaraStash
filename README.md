@@ -234,7 +234,7 @@ Most links need only 2 or 3 levels. The AI uses the branches that exist and goes
 
 Links with fewer levels work as usual.
 
-**The main domains** are Movies, Hobbies, Reels to Recreate, Cooking, Trips, Career, AI, Finance, Shopping and Current Events. The AI uses one of them when it fits. Otherwise it uses another domain that exists or makes a new one. For **Reels to Recreate**, write `recreate` in the note with the link. What each domain means is in the prompt, see [Stash Brain](#stash-brain) to change it.
+**The main domains** are Movies, Hobbies, Reels to Recreate, Cooking, Trips, Career, AI, AI Factory, Finance, Shopping and Current Events. The AI uses one of them when it fits. Otherwise it uses another domain that exists or makes a new one. Below the domain, the AI sorts by what you would use the link for, not by what it is: `AI > Token Management` or `AI > Audit & Security`, never `AI > Tools`. **AI Factory** is for complete setups in which AI makes something from start to finish, such as reels. For **Reels to Recreate**, write `recreate` in the note with the link. What each domain means is in the prompt, see [Stash Brain](#stash-brain) to change it.
 
 **Older databases** have the columns `Category`, `Sub-category`, `Level 3` and `Level 4`. The bot does not start until you rename them once. The script changes only the names, what is in the columns stays:
 

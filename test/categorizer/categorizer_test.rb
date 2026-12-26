@@ -346,6 +346,25 @@ module KalavaraStash
       assert_equal Categorizer::Base::SCHEMA[:properties].keys.map(&:to_s), Categorizer::Base::SCHEMA[:required]
     end
 
+    # What the AI makes of it cannot be tested here. This finds examples that break our own rules.
+    def test_the_filing_text_sorts_by_use
+      paths = Categorizer::Base::FILING.scan(/\["[^\]]*"\]/).map { |text| JSON.parse(text) }
+      wrong = [%w[AI Tools], ["AI", "Agent Courses"]] # the text names these as wrong
+      assert_empty wrong - paths
+      assert(paths.all? { |path| path.size.between?(1, Taxonomy::MAX_LEVELS) })
+      kinds = %w[Tools Skills Apps Websites Resources Guides Setups Claude]
+      assert_empty((paths - wrong).select { |path| kinds.include?(path[1]) })
+      kinds.each { |kind| assert_includes Categorizer::Base::FILING, "\"#{kind}\"" }
+      [["AI", "Token Management", "Free Token Tools"], ["AI", "Audit & Security"], ["AI", "Web Development", "Web Design"],
+       ["AI", "Cool Uses"], ["AI Factory", "Reels"]].each { |path| assert_includes paths, path }
+    end
+
+    # The AI writes the fields in this order, so it thinks about the use before it chooses.
+    def test_the_use_comes_before_the_path
+      fields = Categorizer::Base::SCHEMA[:properties].keys
+      assert_operator fields.index(:reason), :<, fields.index(:path)
+    end
+
     def test_the_filing_text_can_come_from_the_user
       provider = groq
       requests = stub_http(provider, *Array.new(3) { [200, openai_answer(ANSWER.to_json)] })
