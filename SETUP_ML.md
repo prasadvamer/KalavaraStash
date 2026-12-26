@@ -33,6 +33,8 @@ Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്�
 
 `OPENROUTER_MODEL=openrouter/free` എന്നു കൊടുത്താൽ ആ സമയത്ത് ലഭ്യമായ ഒരു free model OpenRouter തനിയെ തിരഞ്ഞെടുക്കും. ഓരോ തവണയും വേറെ model ആകാം, അതുകൊണ്ട് quality-യിൽ വ്യത്യാസം വരാം.
 
+ഒന്നിൽ കൂടുതൽ models comma ഇട്ട് കൊടുക്കാം: `OPENROUTER_MODEL=first/model:free,second/model:free`. ആദ്യത്തേത് കിട്ടിയില്ലെങ്കിൽ bot അടുത്തത് ഉപയോഗിക്കും. അവസാനം `openrouter/free` കൊടുത്താൽ ലഭ്യമായ ഏതെങ്കിലും free model ഉപയോഗിക്കും. `.env.example`-ൽ ഒരു list ഉണ്ട്.
+
 **Groq key (free):**
 
 1. [console.groq.com](https://console.groq.com/) തുറന്ന് sign in ചെയ്യുക.

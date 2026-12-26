@@ -1,3 +1,5 @@
+require "socket"
+require "stringio"
 require "webrick"
 require_relative "../test_helper"
 require_relative "../../lib/kalavara_stash/categorizer/categorizer"
@@ -57,6 +59,15 @@ module KalavaraStash
       provider = Categorizer.from_settings("AI_PROVIDER" => "openrouter", "OPENROUTER_API_KEY" => "k",
                                            "OPENROUTER_MODEL" => "")
       assert_equal ["OpenRouter", "openrouter/free"], [provider.name, provider.model]
+    end
+
+    def test_list_of_models
+      { "a/b:free" => %w[a/b:free], " a , b,,a, c ," => %w[a b c], " , " => %w[openrouter/free] }.each do |text, models|
+        provider = Categorizer.from_settings("AI_PROVIDER" => "openrouter", "OPENROUTER_API_KEY" => "k", "OPENROUTER_MODEL" => text)
+        assert_equal [models, models.first], [provider.models, provider.model]
+      end
+      provider = Categorizer.from_settings("AI_PROVIDER" => "groq", "GROQ_API_KEY" => "k", "GROQ_MODEL" => "a,b")
+      assert_equal %w[a b], provider.models
     end
 
     def test_missing_key_names_the_setting
@@ -161,6 +172,108 @@ module KalavaraStash
       assert_equal ["OpenRouter", "The free limit (or rate limit) is reached"], last_error.entry.to_a.last(2)
       assert_raises(Categorizer::Error) { provider.rewrite_guide(branch: "Recipes", guide: "", link: {}, categories: "") }
       assert_equal "error 500", last_error.entry.message
+    end
+
+    # --- Backup models ---
+
+    def with_backups
+      @log = StringIO.new
+      Categorizer::OpenRouter.new(api_key: "k", model: %w[a b c]).tap do |provider|
+        provider.logger = Logger.new(@log)
+        provider.last_error = @last_error = LastError.new
+      end
+    end
+
+    def asked(requests) = requests.map { |request| request[:body][:model] }
+
+    def test_the_first_model_that_works_answers
+      provider = with_backups
+      requests = stub_http(provider, *Array.new(2) { [200, openai_answer(ANSWER.to_json)] })
+      2.times { categorize(provider) }
+      assert_equal %w[a a], asked(requests)
+    end
+
+    def test_the_next_model_when_one_fails
+      no_answer = [[404, {}], [429, {}], [500, {}], [503, {}], [403, {}], [200, { "error" => { "code" => 502 } }], [200, {}],
+                   [200, openai_answer("")], [200, openai_answer("{broken")], [200, openai_answer("{", finish_reason: "length")]]
+      no_answer.each do |problem|
+        provider = with_backups
+        requests = stub_http(provider, problem, [200, openai_answer(ANSWER.to_json)])
+        assert_equal "Soft Appam", categorize(provider)[:title], problem.inspect
+        assert_equal %w[a b], asked(requests)
+        assert_match(/model a failed: .+model b answered \(number 2 of 3\)/m, @log.string)
+        assert_nil @last_error.entry
+        assert_equal "a", provider.model
+      end
+    end
+
+    def test_an_unknown_model_can_be_a_400
+      provider = with_backups
+      requests = stub_http(provider, [400, {}], [400, {}], [200, openai_answer(ANSWER.to_json)])
+      categorize(provider)
+      assert_equal %w[a a b], asked(requests)
+    end
+
+    def test_the_guide_uses_the_backups_too
+      provider = with_backups
+      requests = stub_http(provider, [404, {}], [200, openai_answer("{}")], [200, openai_answer(GUIDE.to_json)])
+      assert_equal "Dishes to cook.", provider.rewrite_guide(branch: "Recipes", guide: "", link: {}, categories: "")[:guide]
+      assert_equal %w[a b c], asked(requests)
+    end
+
+    def test_the_free_router_comes_last_and_names_its_model
+      @log = StringIO.new
+      provider = Categorizer::OpenRouter.new(api_key: "k", model: %w[a b c d e openrouter/free])
+      provider.logger = Logger.new(@log)
+      requests = stub_http(provider, *Array.new(5) { [429, {}] }, [200, { "model" => "x/y:free", **openai_answer(ANSWER.to_json) }])
+      assert_equal "Soft Appam", categorize(provider)[:title]
+      assert_equal %w[a b c d e openrouter/free], asked(requests)
+      assert_match(%r{chose the model x/y:free.+openrouter/free answered \(number 6 of 6\)}m, @log.string)
+    end
+
+    def test_all_models_fail
+      provider = with_backups
+      requests = stub_http(provider, [404, {}], [500, {}], [429, {}])
+      assert_raises(Categorizer::RateLimited) { categorize(provider) }
+      assert_equal %w[a b c], asked(requests)
+      assert_includes @last_error.entry.message, "limit"
+    end
+
+    def test_a_problem_with_the_account_stops_at_once
+      [401, 402].each do |status|
+        provider = with_backups
+        requests = stub_http(provider, [status, {}], [200, openai_answer(ANSWER.to_json)])
+        assert_raises(Categorizer::AccountError) { categorize(provider) }
+        assert_equal %w[a], asked(requests)
+        assert @last_error.entry
+      end
+    end
+
+    def test_a_slow_model
+      hang = TCPServer.new("127.0.0.1", 0) # accepts the connection and never answers
+      provider = with_backups
+      provider.define_singleton_method(:url) { "https://127.0.0.1:#{hang.addr[1]}/#{model}" }
+      set_constant(:MODEL_TIMEOUT, 0.1) do
+        error = assert_raises(Categorizer::Error) { categorize(provider) }
+        assert_includes error.message, "Timeout::Error"
+        assert_equal 3, @log.string.scan("Timeout::Error").size
+
+        set_constant(:LAST_START, 0.15) { assert_raises(Categorizer::Error) { categorize(provider) } }
+        assert_equal 5, @log.string.scan("Timeout::Error").size
+        assert_includes @log.string, "no time left"
+      end
+    ensure
+      hang.close
+    end
+
+    def set_constant(name, value)
+      base = Categorizer::Base
+      old = base.send(:remove_const, name)
+      base.const_set(name, value)
+      yield
+    ensure
+      base.send(:remove_const, name)
+      base.const_set(name, old)
     end
 
     def test_more_thinking

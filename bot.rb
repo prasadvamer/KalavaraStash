@@ -61,6 +61,7 @@ end
 token = env("TELEGRAM_BOT_TOKEN")
 last_error = KalavaraStash::LastError.new(path: KalavaraStash::LastError::FILE, logger: logger) # for /ai
 categorizer.last_error = last_error
+categorizer.logger = logger
 
 # A long-polling request stays open for 20 seconds, so allow a bit more than that.
 Telegram::Bot.configure { |config| config.connection_timeout = 30 }
@@ -113,7 +114,7 @@ if env("NOTION_BRAIN_DB_ID")
 end
 logger.info("Brain: #{brain ? "#{brain.guides.size} guides, #{brain.rules.size} rules" : 'off (NOTION_BRAIN_DB_ID is empty)'}")
 logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
-logger.info("AI: #{categorizer.name} (#{categorizer.model})")
+logger.info("AI: #{categorizer.name} (#{categorizer.models.join(', ')})")
 
 if features.web_search? && env("TAVILY_API_KEY")
   web_search = KalavaraStash::WebSearch.new(api_key: env("TAVILY_API_KEY"), logger: logger, last_error: last_error)

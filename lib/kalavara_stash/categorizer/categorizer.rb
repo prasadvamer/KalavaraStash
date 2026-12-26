@@ -30,8 +30,11 @@ module KalavaraStash
       key = read.call(key_name)
       raise ConfigError, "AI_PROVIDER=#{provider} needs a value for #{key_name}." if key.empty?
 
-      model = read.call(model_name)
-      klass.new(api_key: key, model: model.empty? ? default_model : model)
+      models = model_list(read.call(model_name))
+      klass.new(api_key: key, model: models.empty? ? default_model : models)
     end
+
+    # "a, b,,a" -> ["a", "b"]: the first model is asked first, the others are its backups.
+    def self.model_list(text) = text.split(",").map(&:strip).reject(&:empty?).uniq
   end
 end

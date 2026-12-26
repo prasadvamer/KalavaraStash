@@ -60,7 +60,9 @@ module KalavaraStash
 
     def ai
       data = @categorizer.live_status(@http)
-      ["#{@categorizer.name} (#{@categorizer.model})", *(open_router(data) if @categorizer.is_a?(Categorizer::OpenRouter))]
+      backups = @categorizer.models.drop(1)
+      ["#{@categorizer.name} (#{@categorizer.model})", *("Backups: #{backups.join(', ')}" if backups.any?),
+       *(open_router(data) if @categorizer.is_a?(Categorizer::OpenRouter))]
     end
 
     def open_router(data)

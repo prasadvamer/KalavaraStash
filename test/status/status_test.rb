@@ -67,6 +67,10 @@ module KalavaraStash
       assert_equal ["https://api.tavily.com/usage", "https://openrouter.ai/api/v1/key"], @http.requests.map(&:first).sort
     end
 
+    def test_backup_models
+      assert_includes text(ai: categorizer("openrouter", "a, b,c")), "• AI: OpenRouter (a)\n   Backups: b, c\n   Free requests"
+    end
+
     def test_limit_of_the_key_and_missing_fields
       @answers["openrouter.ai"] = [200, { "data" => { "limit" => 10, "usage" => 2.5 } }]
       answer = text

@@ -92,6 +92,12 @@ module KalavaraStash
       def headers = super.merge("X-OpenRouter-Title" => "KalavaraStash")
 
       def options = { reasoning: { effort: "high" } }
+
+      # openrouter/free chooses a model itself. The answer says which one.
+      def read_text(data)
+        @logger&.info("#{model} chose the model #{data['model']}") if model.start_with?("openrouter/") && data["model"]
+        super
+      end
     end
   end
 end

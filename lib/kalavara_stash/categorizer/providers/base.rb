@@ -1,4 +1,5 @@
 require "json"
+require_relative "../../log"
 require_relative "../taxonomy"
 
 module KalavaraStash
@@ -11,6 +12,9 @@ module KalavaraStash
 
     # Too many requests (HTTP 429), for example when a free plan is used up.
     class RateLimited < Error; end
+
+    # The key is wrong (HTTP 401) or there is no credit (402). Another model cannot help.
+    class AccountError < Error; end
 
     # Everything the providers have in common: the instructions, the answer format
     # and the checks. A provider only adds #ask, which sends the text to its API.
@@ -159,12 +163,20 @@ module KalavaraStash
 
       MAX_TOKENS = 12_000 # includes the AI's thinking, so leave a lot of room
 
-      attr_reader :model
-      attr_writer :last_error # a LastError, or nil
+      # Only with more than one model: how long one may take, and after how long we start no
+      # other one. So it takes about 3.5 minutes at most, somebody is waiting in Telegram.
+      MODEL_TIMEOUT = 90 # seconds
+      LAST_START = 120
 
+      attr_reader :model, :models
+      attr_writer :last_error # a LastError, or nil
+      attr_writer :logger # or nil
+
+      # model: one name, or a list. The first one is asked, the others only when it fails.
       def initialize(api_key:, model:)
         @api_key = api_key
-        @model = model
+        @models = Array(model)
+        @model = @models.first
       end
 
       # The name shown to the user, for example "Groq"
@@ -179,9 +191,9 @@ module KalavaraStash
       # findings: what that search found, { query: "...", results: [{ title:, content: }] }
       def categorize(info, note:, categories:, brain: "", correction: nil, lookup: false, findings: nil)
         prompt = build_prompt(info, note, categories, brain, correction, findings)
-        return record_error { check(ask(prompt, INSTRUCTIONS, SCHEMA)) } unless lookup
+        return first_answer(prompt, INSTRUCTIONS, SCHEMA) { |text| check(text) } unless lookup
 
-        answer = record_error { check(ask(prompt, INSTRUCTIONS + LOOKUP_INSTRUCTIONS, LOOKUP_SCHEMA)) }
+        answer = first_answer(prompt, INSTRUCTIONS + LOOKUP_INSTRUCTIONS, LOOKUP_SCHEMA) { |text| check(text) }
         answer[:search_query] = text_or_nil(answer[:search_query])
         answer
       end
@@ -202,7 +214,7 @@ module KalavaraStash
           The new link:
           #{JSON.pretty_generate(link)}
         TEXT
-        record_error { check_guide(ask(prompt, GUIDE_INSTRUCTIONS, GUIDE_SCHEMA)) }
+        first_answer(prompt, GUIDE_INSTRUCTIONS, GUIDE_SCHEMA) { |text| check_guide(text) }
       end
 
       # Asks the provider if the key and the model work. This is free and uses no AI request.
@@ -215,7 +227,42 @@ module KalavaraStash
         raise api_error(status)
       end
 
+      protected
+
+      attr_writer :model
+
       private
+
+      # Asks the models in their order, until one gives an answer that passes the check (the
+      # block). When all fail, the error of the last one counts.
+      def first_answer(prompt, instructions, schema)
+        start = Log.clock
+        record_error do
+          models.each_with_index do |name, index|
+            answer = yield with_model(name).send(:ask, prompt, instructions, schema)
+            log_answer(name, index)
+            return answer
+          rescue Error => e
+            @logger&.warn("AI model #{name} failed: #{e.message}")
+            raise if e.is_a?(AccountError) || name == models.last
+
+            if Log.clock - start > LAST_START
+              @logger&.warn("AI: no time left for the other models")
+              raise
+            end
+          end
+        end
+      end
+
+      # A copy, because several threads use this object at the same time.
+      def with_model(name) = clone.tap { |copy| copy.model = name }
+
+      def log_answer(name, index)
+        return unless models.size > 1
+
+        text = "AI model #{name} answered"
+        index.zero? ? @logger&.debug(text) : @logger&.warn("#{text} (number #{index + 1} of #{models.size})")
+      end
 
       # Remembers a problem for /ai.
       def record_error
@@ -320,8 +367,10 @@ module KalavaraStash
       def api_error(status, details = nil)
         case status
         when 429 then RateLimited.new("The free limit (or rate limit) of #{name} is reached. Try again later.")
-        when 401, 403 then Error.new("#{name} rejected the API key. #{details}".strip)
-        when 402 then Error.new("#{name} says there is not enough credit.")
+        when 401 then AccountError.new("#{name} rejected the API key. #{details}".strip)
+        when 402 then AccountError.new("#{name} says there is not enough credit.")
+        # Also when only one model is not allowed, so the next one can still work.
+        when 403 then Error.new("#{name} rejected the API key. #{details}".strip)
         else Error.new("#{name} error #{status}. #{details}".strip)
         end
       end

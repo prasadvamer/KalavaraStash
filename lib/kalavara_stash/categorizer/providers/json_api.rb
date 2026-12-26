@@ -1,5 +1,6 @@
 require "json"
 require "net/http"
+require "timeout"
 require "uri"
 require_relative "base"
 
@@ -16,13 +17,16 @@ module KalavaraStash
         uri = URI(url)
         request = Net::HTTP::Post.new(uri, headers.merge("Content-Type" => "application/json"))
         request.body = JSON.generate(body)
-        response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: READ_TIMEOUT) do |http|
-          http.request(request)
+        response = with_time_limit do
+          Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: READ_TIMEOUT) { |http| http.request(request) }
         end
         [response.code.to_i, parse_hash(response.body)]
       rescue SystemCallError, SocketError, IOError, Timeout::Error, OpenSSL::SSL::SSLError => e
         raise Error, "Could not reach #{name} (#{e.class})."
       end
+
+      # read_timeout starts again with every byte, so the wait for a backup needs a real limit.
+      def with_time_limit(&) = models.size > 1 ? Timeout.timeout(Base::MODEL_TIMEOUT, &) : yield
 
       def parse_hash(body)
         data = JSON.parse(body.to_s)
