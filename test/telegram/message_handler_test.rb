@@ -180,13 +180,13 @@ module KalavaraStash
 
     # The first answer asks for a search, the second one knows more.
     class SearchingCategorizer < FakeCategorizer
-      attr_accessor :query, :second_error
+      attr_accessor :query, :second_error, :confidence
 
       def categorize(_info, lookup: false, findings: nil, **options)
         @calls << { lookup: lookup, findings: findings, note: options[:note] }
         raise second_error if findings && second_error
 
-        answer = { title: "Aaram", summary: "Unknown.", tags: [], confidence: "low", path: %w[Movies Malayalam] }
+        answer = { title: "Aaram", summary: "Unknown.", tags: [], confidence: confidence, path: %w[Movies Malayalam] }
         answer = answer.merge(path: %w[Movies Malayalam Thrillers], summary: "A 2026 crime thriller.", confidence: "high") if findings
         lookup ? answer.merge(search_query: query) : answer
       end
@@ -199,13 +199,14 @@ module KalavaraStash
       end
     end
 
-    def search_with(results, query: "Aaram malayalam movie")
+    def search_with(results, query: "Aaram malayalam movie", confidence: "low", **options)
       @categorizer = SearchingCategorizer.new
+      @categorizer.confidence = confidence
       @categorizer.query = query
       @search = FakeSearch.new(results, [])
       @handler = MessageHandler.new(api: @api, store: @store, taxonomy: Taxonomy.new([%w[Movies Malayalam]]),
                                     metadata: Metadata.new(http: @http), categorizer: @categorizer, web_search: @search,
-                                    users: Users.new(allowed_ids: [OWNER]), logger: Logger.new(nil))
+                                    users: Users.new(allowed_ids: [OWNER]), logger: Logger.new(nil), **options)
     end
 
     FOUND = [{ title: "Aaram", content: "A crime thriller." }].freeze
@@ -237,6 +238,25 @@ module KalavaraStash
       assert @search.queries.first.start_with?("Understanding Ruby Blocks")
       refute_includes @search.queries.first, "private"
       assert_equal 2, @categorizer.calls.size
+    end
+
+    def test_always_searches_for_links_but_not_for_texts
+      modes = { new_links: "always", reclassify: "never" }
+      { "https://example.com/a" => 1, "a private idea" => 0 }.each do |text, searches|
+        search_with(FOUND, query: nil, confidence: "high", web_search_modes: modes)
+        @handler.handle(incoming(text))
+        assert_equal searches, @search.queries.size, text
+      end
+      search_with(FOUND, query: nil, confidence: "high")
+      @handler.handle(incoming("https://example.com/a"))
+      assert_empty @search.queries # the AI knows enough
+    end
+
+    def test_never_searches
+      search_with(FOUND, web_search_modes: { new_links: "never", reclassify: "always" })
+      @handler.handle(incoming("https://example.com/a"))
+      assert_empty @search.queries
+      assert_equal [false], @categorizer.calls.map { |call| call[:lookup] }
     end
 
     def test_a_failed_search_keeps_the_first_answer

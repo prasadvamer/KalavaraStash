@@ -52,7 +52,7 @@ rescue KalavaraStash::AiLimits::Error => e
 end
 
 begin
-  features = KalavaraStash::Features.load
+  features = KalavaraStash::Features.load(env: ENV)
 rescue KalavaraStash::Features::Error => e
   abort e.message
 end
@@ -88,9 +88,9 @@ bot = Telegram::Bot::Client.new(token, allowed_updates: KalavaraStash::MessageHa
 begin
   users = KalavaraStash::Users.from_settings(ENV, features.tailored_mode?)
 rescue KalavaraStash::Users::Error => e
-  abort "#{e.message} Change it in .env, or turn tailored_mode off in config/features.yml."
+  abort "#{e.message} Change it in .env, or turn tailored_mode off (config/features.yml or TAILORED_MODE)."
 end
-logger.info("Tailored mode: on (config/features.yml)") if users.tailored?
+logger.info("Tailored mode: on") if users.tailored?
 logger.warn("ALLOWED_USER_IDS is empty: only /myid will work") unless users.owner_id
 
 begin
@@ -134,15 +134,15 @@ if env("NOTION_BRAIN_DB_ID")
 else
   logger.info("Brain: off (NOTION_BRAIN_DB_ID is empty)")
 end
-logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
+logger.info("Test revisit button: on, #{features.test_revisit_minutes} min") if features.test_revisit_button?
 logger.info("AI: #{categorizer.name} (#{categorizer.models.join(', ')})")
 
 if features.web_search? && env("TAVILY_API_KEY")
   web_search = KalavaraStash::WebSearch.new(api_key: env("TAVILY_API_KEY"), logger: logger, last_error: last_error)
 end
-logger.info("Web search: #{if web_search then 'on'
+logger.info("Web search: #{if web_search then "on (#{features.web_search_modes.map { |kind, mode| "#{kind}: #{mode}" }.join(', ')})"
                            elsif features.web_search? then 'off (TAVILY_API_KEY is empty)'
-                           else 'off (config/features.yml)'
+                           else 'off (web_search is false)'
                            end}")
 
 features.warnings.each { |warning| logger.warn(warning) }
@@ -150,7 +150,7 @@ if features.auto_delete?
   auto_delete = KalavaraStash::AutoDelete.new(api: bot.api, seconds: features.keep_seconds, logger: logger)
   auto_delete.start
 end
-logger.info("Auto-delete: #{auto_delete ? features.keep_seconds.map { |kind, seconds| "#{kind} #{seconds}s" }.join(', ') : 'off'} (config/features.yml)")
+logger.info("Auto-delete: #{auto_delete ? features.keep_seconds.map { |kind, seconds| "#{kind} #{seconds}s" }.join(', ') : 'off'}")
 
 handler = KalavaraStash::MessageHandler.new(
   api: bot.api,
@@ -163,6 +163,7 @@ handler = KalavaraStash::MessageHandler.new(
   revisits: revisits,
   brain: brain,
   web_search: web_search,
+  web_search_modes: features.web_search_modes,
   last_error: last_error,
   auto_delete: auto_delete,
   ai_limits: ai_limits,

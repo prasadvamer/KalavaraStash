@@ -18,6 +18,7 @@ require_relative "sort_actions"
 require_relative "../status/last_error"
 require_relative "../status/status"
 require_relative "../categorizer/taxonomy"
+require_relative "../features"
 require_relative "../texts"
 require_relative "../users"
 
@@ -49,6 +50,7 @@ module KalavaraStash
     # revisits: a RevisitStore, or nil when revisits are not set up.
     # brain: a Brain, or nil when it is not set up.
     # web_search: a WebSearch, or nil when it is turned off or has no key.
+    # web_search_modes: when to search, see Features#web_search_modes.
     # last_error: the LastError that /ai shows. The AI, the web search and Notion write it.
     # background: runs a block in another thread. The tests run it at once.
     # pause: waits some seconds. The tests do not wait.
@@ -58,7 +60,8 @@ module KalavaraStash
     # button_lines: the ButtonLines, only used with auto_delete.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
-                   brain: nil, web_search: nil, last_error: LastError.new, auto_delete: nil, ai_limits: nil,
+                   brain: nil, web_search: nil, web_search_modes: Features::DEFAULT_WEB_SEARCH, last_error: LastError.new,
+                   auto_delete: nil, ai_limits: nil,
                    button_lines: ButtonLines.new,
                    background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
@@ -73,6 +76,7 @@ module KalavaraStash
       @clock = clock
       @brain = brain
       @web_search = web_search
+      @web_search_modes = web_search_modes
       @status = Status.new(categorizer: categorizer, store: store, web_search: web_search, last_error: last_error,
                            logger: logger, clock: clock)
       @background = background
@@ -388,11 +392,13 @@ module KalavaraStash
 
     # The AI says in its first answer if a web search would help. Only then we search and ask
     # it once more. When one of these fails, the first answer is good enough.
-    def categorize_with_search(info, **options)
-      return @categorizer.categorize(info, **options) unless @web_search
+    # kind: :new_links or :reclassify. config/features.yml says for each when to search.
+    def categorize_with_search(info, kind: :new_links, **options)
+      return @categorizer.categorize(info, **options) unless searches?(kind)
 
       answer = @categorizer.categorize(info, **options, lookup: true)
-      query = answer[:search_query] || topic_of_unclear_link(info, answer)
+      query = answer[:search_query]
+      query ||= topic_of_link(info) if answer[:confidence] == "low" || @web_search_modes[kind] == "always"
       unless query
         @logger.debug("Web search: skipped, the AI did not need it (confidence #{answer[:confidence]})")
         return answer
@@ -411,10 +417,12 @@ module KalavaraStash
       end
     end
 
-    # When the AI is not sure about a link but has no words for a search, we search for what
-    # the page says. Never for a text or a note of the user: they can be private.
-    def topic_of_unclear_link(info, answer)
-      return if answer[:confidence] != "low" || info.platform == PlainText::PLATFORM
+    def searches?(kind) = !@web_search.nil? && @web_search_modes[kind] != "never"
+
+    # When we want to search but the AI has no words for it, we search for what the page says.
+    # Never for a text or a note of the user: they can be private.
+    def topic_of_link(info)
+      return if info.platform == PlainText::PLATFORM
 
       words = [info.title, info.description].compact.join(" ").gsub(/[#@]\S+/, " ").split.join(" ")
       words[0, 150] unless words.empty?

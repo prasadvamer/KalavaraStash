@@ -1,5 +1,8 @@
 # Turns features of the bot on (true) or off (false). Restart the bot after a change.
 # A feature that is missing here is off.
+#
+# Each setting can also be an environment variable with the same name in capital letters, for
+# example AUTO_DELETE=false in .env or on Render. When it is there, it wins over the value here.
 
 # Shows the button "🧪 Test revisit" next to the revisit buttons, to try a real revisit
 # without waiting for its day. The bot then looks for revisits every minute instead of
@@ -17,6 +20,15 @@ tailored_mode: true
 # Looks up on the web what a link or a text is about, when the AI needs to know more to sort
 # it. It also needs TAVILY_API_KEY in .env. Without the key nothing is searched.
 web_search: true
+
+# When it searches, for each kind. It works only while web_search above is true.
+#   never       - no search
+#   when_needed - the AI decides, and it always searches when it is not sure about a link
+#   always      - every link. Texts without a link are searched only when the AI asks for it,
+#                 because they can be private
+# Each search needs one more AI request and one of the 1,000 free searches a month.
+web_search_new_links: when_needed # new links and texts, and what you correct with "❌ Wrong"
+web_search_reclassify: when_needed # /reclassify
 
 # Deletes temporary messages after some time, so that the chat stays clean: commands, errors,
 # short confirmations, lists, questions and the help. Saved links and revisits always stay.

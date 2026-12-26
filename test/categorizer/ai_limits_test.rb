@@ -28,6 +28,13 @@ module KalavaraStash
       assert_equal 15, @limits.sent(MODEL)
     end
 
+    def test_keeps_room_for_two_requests
+      13.times { send_request(10) }
+      assert_equal 0, @limits.wait(MODEL, requests: 2)
+      send_request(100_000)
+      assert_equal [0, AiLimits::MINUTE], [@limits.wait(MODEL), @limits.wait(MODEL, requests: 2)]
+    end
+
     def test_waits_for_the_tokens_of_a_minute
       send_request(100_000)
       assert_equal 0, @limits.wait(MODEL)

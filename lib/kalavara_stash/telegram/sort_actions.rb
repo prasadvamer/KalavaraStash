@@ -7,10 +7,12 @@ require_relative "../texts"
 module KalavaraStash
   # The part of MessageHandler that sorts saved links again: /reclassify, and splitting a
   # crowded branch into groups. Both ask the AI once for each link, in the background.
+  # /reclassify asks twice when it also searches the web.
   module SortActions
     # Free plans allow about 20 requests a minute, so we wait between two links, and
     # longer when the AI says that it was too fast.
     PAUSE = 4 # seconds
+    SEARCH_TIME = 6 # seconds, about: the search and the second question
     LONG_PAUSE = 60
     MAX_FAILURES = 3 # in a row, then we stop
     PROGRESS_EVERY = 5
@@ -39,10 +41,17 @@ module KalavaraStash
       return reply(chat_id, Texts["sort.no_links"], temporary: :error) if items.empty?
 
       old = items.count { |item| !item.has_path }
-      minutes = (items.size * (PAUSE + 5) / 60.0).ceil
+      most = items.size * requests_for_a_link
+      requests = most > items.size ? Texts["sort.requests_range", from: items.size, to: most] : items.size
+      minutes = (items.size * (PAUSE + 5 + (searches?(:reclassify) ? SEARCH_TIME : 0)) / 60.0).ceil
       branch = path.empty? ? Texts["sort.everything"] : Taxonomy.text(path)
-      reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, minutes: minutes], reply_markup: sort_buttons(items.size, old), temporary: :list)
+      reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, requests: requests,
+                                      searches: (items.size if searches?(:reclassify)), minutes: minutes],
+            reply_markup: sort_buttons(items.size, old), temporary: :list)
     end
+
+    # The most that /reclassify needs: a search on the web comes with a second question.
+    def requests_for_a_link = searches?(:reclassify) ? 2 : 1
 
     # old: links that were never sorted into the tree with more than 2 levels
     def sort_buttons(all, old)
@@ -68,7 +77,9 @@ module KalavaraStash
       items = links_to_sort(path)
       items = items.reject(&:has_path) if choice == "new"
       tree = tree_without(items)
-      sort_in_background(chat_id, message_id, items, Texts["sort.title_sorting", branch: name]) { |item| sort_again(item, tree) }
+      sort_in_background(chat_id, message_id, items, Texts["sort.title_sorting", branch: name], requests: requests_for_a_link) do |item|
+        sort_again(item, tree)
+      end
     end
 
     # What the AI sees while we sort: the old places of these links are left out, so that it
@@ -82,7 +93,8 @@ module KalavaraStash
 
     def sort_again(item, tree)
       info, note = info_for(item)
-      result = @categorizer.categorize(info, note: note, categories: tree.for_ai, brain: rules_for(info, note), filing: @brain&.filing_prompt)
+      result = categorize_with_search(info, kind: :reclassify, note: note, categories: tree.for_ai,
+                                            brain: rules_for(info, note), filing: @brain&.filing_prompt)
       path = place_for(tree.resolve(result[:path]))
       # A link that the AI never saw has no good title and summary yet.
       fields = item.category == Taxonomy::UNSORTED ? MessageHandler::ANSWER_FIELDS : DETAILS
@@ -147,12 +159,13 @@ module KalavaraStash
     # --- The work in the background ---
 
     # The block sorts one link and returns :moved or :same.
-    def sort_in_background(chat_id, message_id, items, title, &work)
+    # requests: the most AI requests that one link needs
+    def sort_in_background(chat_id, message_id, items, title, requests: 1, &work)
       @sorting = true
       show_progress = ->(done) { edit(chat_id, message_id, Texts["sort.progress", title: title, done: done, count: items.size]) }
       show_progress.call(0)
       @background.call do
-        counts, problem = sort_each(items, show_progress, work)
+        counts, problem = sort_each(items, show_progress, work, requests)
         @logger.info("#{title}: #{counts}#{" (#{problem})" if problem}")
         edit(chat_id, message_id, Texts[problem ? "sort.stopped" : "sort.finished", title: title], temporary: :result)
         reply(chat_id, sort_summary(counts, items.size, problem))
@@ -166,15 +179,15 @@ module KalavaraStash
 
     # Returns how many links were :moved, :same, :gone or :failed, and the reason when we
     # stopped early.
-    def sort_each(items, show_progress, work)
+    def sort_each(items, show_progress, work, requests)
       counts = Hash.new(0)
       failures = 0
       sent_before = requests_sent
       items.each.with_index(1) do |item, number|
         limit = @ai_limits&.per_day(@categorizer.model)
-        return [counts, Texts["sort.day_limit", limit: limit]] if limit && requests_sent - sent_before >= limit
+        return [counts, Texts["sort.day_limit", limit: limit]] if limit && requests_sent - sent_before + requests > limit
 
-        pause = [number > 1 ? PAUSE : 0, @ai_limits&.wait(@categorizer.model).to_f].max
+        pause = [number > 1 ? PAUSE : 0, @ai_limits&.wait(@categorizer.model, requests: requests).to_f].max
         @pause.call(pause) if pause.positive?
         begin
           counts[sort_one(item, work)] += 1

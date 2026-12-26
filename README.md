@@ -126,12 +126,13 @@ Sometimes a link or a text only names something, for example `Aaram malayalam mo
 1. Create a free account on [app.tavily.com](https://app.tavily.com) and copy the API key. The free plan has 1,000 searches a month and needs no credit card.
 2. Put it in `TAVILY_API_KEY` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again.
 
-- **When it searches:** the AI decides, and it always searches when it is not sure about a link. It does not search when the link already says enough, or for small talk, personal notes and reminders. **❌ Wrong** can search too, `/reclassify` does not.
+- **When it searches:** the AI decides, and it always searches when it is not sure about a link. It does not search when the link already says enough, or for small talk, personal notes and reminders. **❌ Wrong** can search too.
+- **Choose when:** in `config/features.yml`, `web_search_new_links` is for new links, texts and **❌ Wrong**, and `web_search_reclassify` is for `/reclassify`. Both can be `never`, `when_needed` (see above) or `always` (every link). A text without a link is searched only when the AI asks for it, also with `always`, because it can be private.
 - **Requests:** a search needs one more AI request for that link or text.
 - **Privacy:** the search words go to Tavily. The AI is told to leave out private things, but it can make mistakes.
 - **When the search fails** or the limit is reached, the bot saves as it does without it.
 
-Turn it off with `web_search: false` in `config/features.yml`.
+Turn all searches off with `web_search: false` in `config/features.yml`.
 
 ## Buttons
 
@@ -248,7 +249,7 @@ Do not rename them by hand while the bot runs. If the bot also runs on Render, s
 
 **Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Hobbies` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot. Links that you marked as correct, or corrected, are left out.
 
-- It needs one AI request for each link and about 9 seconds. You can use the bot in the meantime.
+- It needs one AI request for each link and about 9 seconds, or two requests and about 15 seconds when it also searches the web. The question shows the numbers. You can use the bot in the meantime.
 - When the limit of the AI is reached, the bot stops and tells you. What is done stays done. Send `/reclassify` again later and press **Only the ... not sorted yet**.
 - The old places are not saved anywhere, so there is no undo.
 
@@ -348,18 +349,22 @@ Everyone has their own: what you mark as done stays to do for the others. This n
 
 The file `config/features.yml` contains the settings of some features. It is part of the code and goes into git. Run `docker compose restart` after a change.
 
+**Environment variables win.** Each setting can also be a variable with the same name in capital letters, for example `AUTO_DELETE=false` or `WEB_SEARCH_RECLASSIFY=always`. Put it in `.env`, or on Render in the dashboard under Environment. The bot uses the variable first, and the file when the variable is empty or missing. With a value that it cannot use, it takes the file and writes a warning to the log. After a change in `.env`, run `docker compose up -d --force-recreate`.
+
 | Setting | In the file | What it does |
 |---|---|---|
 | `test_revisit_button` | `false` | `true` shows **🧪 Test revisit** next to the revisit buttons. This revisit also comes at night, and then works like a normal one. The bot looks for revisits every minute instead of every 5 minutes |
 | `test_revisit_minutes` | `1` | After how many minutes the test revisit comes (up to one minute later). A whole number, 1 or more |
 | `web_search` | `true` | `true` looks up links and texts on the web when that helps, see [Web search](#web-search). It also needs `TAVILY_API_KEY` |
+| `web_search_new_links` | `when_needed` | When to search for new links, texts and corrections: `never`, `when_needed` or `always`. |
+| `web_search_reclassify` | `when_needed` | The same for `/reclassify`. |
 | `tailored_mode` | `true` | `true` tailors the bot for 2 or more people by name, see [Tailored mode](#tailored-mode) |
 | `auto_delete` | `true` | `true` deletes temporary messages, see [Auto-delete](#auto-delete) |
-| `keep_error_seconds` | `3` | How long errors stay |
-| `keep_result_seconds` | `10` | How long short confirmations and your commands stay |
-| `keep_list_seconds` | `20` | How long lists, questions and the help stay when nobody taps them |
+| `keep_error_seconds` | `20` | How long errors stay |
+| `keep_result_seconds` | `60` | How long short confirmations and your commands stay |
+| `keep_list_seconds` | `90` | How long lists, questions and the help stay when nobody taps them |
 
-On Render, commit and push the change instead.
+On Render, set the variable, or commit and push a change of the file.
 
 ### Auto-delete
 

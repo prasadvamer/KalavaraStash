@@ -706,7 +706,9 @@ sort:
     Branch: {branch}
     Links: {count}, from everybody who uses this bot
 
-    The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. Links that you marked as correct or corrected are left out. This needs {count} AI requests and about {minutes} min.
+    The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. Links that you marked as correct or corrected are left out. This needs {requests} AI requests[, up to {searches} web searches] and about {minutes} min.
+  # When it may search the web: 12 to 24
+  requests_range: "{from} to {to}"
   everything: "everything"
   # Yes, all 12
   all_button: "Yes, all {count}"
@@ -741,7 +743,7 @@ sort:
     See the new tree with /domains.
 
   # When: it stopped early. {problem} is one of the texts in ai_errors or notion_errors, or this one.
-  day_limit: "These were {limit} requests, the limit of one day in config/ai_limits.yml."
+  day_limit: "The next link could go over the {limit} requests of one day in config/ai_limits.yml."
   result_stopped: |
     ⏸ I stopped after {done} of {count} links.[
     {details}]

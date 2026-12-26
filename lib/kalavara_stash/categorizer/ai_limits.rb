@@ -39,16 +39,16 @@ module KalavaraStash
     # A number, or nil when we do not know the limit.
     def per_day(model) = @limits.dig(model, "requests_per_day")
 
-    # How many seconds to wait, so that one more request is within the limits of a minute. We
-    # expect that it is as big as the biggest one of the last minute.
-    def wait(model)
+    # How many seconds to wait, so that this many more requests are within the limits of a
+    # minute. We expect that each is as big as the biggest one of the last minute.
+    def wait(model, requests: 1)
       limits = @limits[model] or return 0
       @lock.synchronize do
         now = @clock.call
         recent = @requests[model].select { |request| request.time > now - MINUTE }
         next_one = recent.map(&:tokens).max.to_i
         free_at = now
-        while recent.any? && (recent.size >= limits["requests_per_minute"] || recent.sum(&:tokens) + next_one > limits["input_tokens_per_minute"])
+        while recent.any? && (recent.size + requests > limits["requests_per_minute"] || recent.sum(&:tokens) + (next_one * requests) > limits["input_tokens_per_minute"])
           free_at = recent.shift.time + MINUTE
         end
         free_at - now

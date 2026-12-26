@@ -554,7 +554,8 @@ module KalavaraStash
 
     FakeLimits = Struct.new(:per_day_limit, :waits, :categorizer) do
       def per_day(_model) = per_day_limit
-      def wait(_model) = waits.shift || 0
+      def wait(_model, requests:) = asked.push(requests) && (waits.shift || 0)
+      def asked = @asked ||= []
       def sent(_model) = 100 + (2 * categorizer.calls.size) # each link needs two requests
     end
 
@@ -566,7 +567,32 @@ module KalavaraStash
       assert_equal [20, SortActions::PAUSE, 30], @pauses
       assert_equal 3, @categorizer.calls.size
       assert texts.last.start_with?("⏸ I stopped after 3 of 5 links."), texts.last
-      assert_includes texts.last, "These were 6 requests, the limit of one day"
+      assert_includes texts.last, "could go over the 6 requests of one day"
+    end
+
+    # when_needed is what the AI decides, see MessageHandlerTest
+    def test_reclassify_searches_the_web_when_that_is_on
+      search = Object.new
+      search.define_singleton_method(:search) { |_query| [{ title: "Aaram", content: "A crime thriller." }] }
+      @categorizer.answer = lambda do |_info, options|
+        { title: "New", path: options[:findings] ? %w[Movies Thrillers] : ["Movies"], summary: "S", tags: [], confidence: "high", model: "m1",
+          search_query: ("Aaram movie" if options[:lookup]) }
+      end
+      limits = FakeLimits.new(4, [], @categorizer)
+      modes = { new_links: "never", reclassify: "when_needed" }
+      @handler = new_handler(web_search: search, web_search_modes: modes, ai_limits: limits)
+      add_links(1, %w[Films Dramas])
+      say("/reclassify")
+      assert_includes texts.last, "This needs 1 to 2 AI requests, up to 1 web searches and about 1 min."
+      press("sort:all", text: texts.last)
+      assert_equal [nil, "Aaram movie"], @categorizer.calls.map { |call| call.dig(:findings, :query) }
+      assert_equal [%w[Movies Thrillers]], @store.items.map(&:path)
+      assert_includes @store.items.last.why, "Aaram movie"
+      assert_equal [2], limits.asked # room for both questions
+
+      @handler = new_handler(web_search: search) # the default is never
+      say("/reclassify")
+      assert_includes texts.last, "This needs 1 AI requests and about 1 min."
     end
 
     def test_reclassify_one_branch
