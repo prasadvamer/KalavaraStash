@@ -5,7 +5,7 @@ module KalavaraStash
   # Puts the text that tells the AI how to file a link into the Brain, where the user can change
   # it. Used by scripts/add_prompt_to_brain.rb, never by the bot.
   class PromptMigration < BrainStore
-    NAME = "Filing prompt v1".freeze
+    NAME = "Filing prompt v%d".freeze
     TEXT = Categorizer::Base::FILING.strip.freeze
     NEW_COLUMNS = %w[Active Always].freeze
 
@@ -13,25 +13,27 @@ module KalavaraStash
     def steps
       read
       steps = missing.map { |name| "new column: #{name} (checkbox)" }
-      steps << "new row: \"#{NAME}\" with the prompt from the code (#{TEXT.size} characters)" if @prompts.empty?
-      steps << "tick Active in \"#{NAME}\"" if @prompts.empty? || unfinished
-      steps
+      return steps if done?
+
+      steps << "new row: \"#{name}\" with the prompt from the code (#{TEXT.size} characters)" unless @ours
+      steps + others.map { |row| "untick Active in \"#{row.name}\" (the row stays)" } + ["tick Active in \"#{name}\""]
     end
 
-    # Active is ticked last, so the bot never uses a text that did not arrive complete.
+    # Active changes last, so the bot never uses a text that did not arrive complete.
     def apply
       read
       add_missing_columns if missing.any?
-      return unless @prompts.empty? || unfinished
+      return if done?
 
-      id = unfinished ? unfinished.id : add(kind: PROMPT, name: NAME, guide: TEXT).id
+      id = @ours ? @ours.id : add(kind: PROMPT, name: name, guide: TEXT).id
       saved = find(id)
       unless saved && same_text?(saved)
-        raise Error, "The text in \"#{NAME}\" is not the same as in the code. Delete that row in Notion and run this again."
+        raise Error, "The text in \"#{name}\" is not the same as in the code. Delete that row in Notion and run this again."
       end
 
-      request(:patch, "/pages/#{id}", properties: { "Active" => { checkbox: true } })
-      raise Error, "Please tick Active in \"#{NAME}\" in Notion yourself." unless find(id)&.active
+      others.each { |row| tick(row.id, false) }
+      tick(id, true)
+      raise Error, "Please tick Active in \"#{name}\" in Notion yourself." unless find(id)&.active
     end
 
     private
@@ -40,7 +42,8 @@ module KalavaraStash
       find_data_source unless @data_source_id
       @existing_columns = nil
       check_columns
-      @prompts = all.select { |row| row.kind == PROMPT }
+      @prompts = all.select { |row| row.kind == PROMPT } # the oldest first
+      @ours = (@prompts.last if @prompts.any? && same_text?(@prompts.last))
     end
 
     def check_columns
@@ -57,11 +60,20 @@ module KalavaraStash
 
     def missing = NEW_COLUMNS.reject { |name| existing_columns[name] }
 
-    # Our row from a run that stopped in the middle.
-    def unfinished
-      row = @prompts.first
-      row if @prompts.size == 1 && row.name == NAME && !row.active && same_text?(row)
+    # The text is there and in use. Or it is there and the user made a newer version: then
+    # theirs counts.
+    def done?
+      return @ours.active && others.empty? if @ours
+
+      @prompts.any? { |row| same_text?(row) }
     end
+
+    # The other versions that are in use now.
+    def others = @prompts.select { |row| row.active && !row.equal?(@ours) }
+
+    def name = @ours ? @ours.name : format(NAME, @prompts.map { |row| row.name[/v(\d+)\s*\z/, 1].to_i }.max.to_i + 1)
+
+    def tick(id, active) = request(:patch, "/pages/#{id}", properties: { "Active" => { checkbox: active } })
 
     def same_text?(row) = row.guide.strip == TEXT
 

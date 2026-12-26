@@ -31,7 +31,9 @@ module KalavaraStash
         type: "object",
         properties: {
           title: { type: "string", description: "Short, clear title for the saved link" },
-          path: { **TEXTS, description: "2-5 names from broad to exact, one name for each level" },
+          path: { **TEXTS, description: "1-5 names from broad to exact, one name for each level" },
+          reason: { type: "string", description: "One short sentence in English: what in the link or the note decided the path" },
+          second_choice: { type: %w[string null], description: 'The next best path, like "A > B", or null when nothing else came close' },
           subject: { type: %w[string null], description: "The exact thing: movie title, tool, place, habit" },
           topics: { **TEXTS, description: "1-5 genres, themes, activities or goals" },
           year: { type: %w[integer null], description: "Year of the subject, for example the release of a movie" },
@@ -42,7 +44,7 @@ module KalavaraStash
           tags: { **TEXTS, description: "3-5 short English tags" },
           confidence: { type: "string", enum: %w[low medium high] }
         },
-        required: %w[title path subject topics year place action key_facts summary tags confidence],
+        required: %w[title path reason second_choice subject topics year place action key_facts summary tags confidence],
         additionalProperties: false
       }.freeze
 
@@ -53,10 +55,12 @@ module KalavaraStash
 
         First work out what the link really is, and what exactly it is about. A reel about a
         movie is about that movie, not about the reel. Then file it:
-        - path: its place in a tree with 2 to 5 levels: Domain, Sub-Domain, Area, Division and
+        - path: its place in a tree with 1 to 5 levels: Domain, Sub-Domain, Area, Division and
           Focus. The Domain is the broad topic, and each next level is a part of the one before.
           Most links need only 2 or 3 levels. For example ["AI", "Agents", "Claude Skills"],
           ["Movies", "Thrillers"] or ["Trips", "India", "Kerala", "Munnar"].
+          Only the Domain, such as ["Career"], is right when no Sub-Domain clearly fits and you
+          cannot name a good one: no Sub-Domain is better than a wrong one.
         - subject: the exact thing, for example the title of the movie or the name of the tool.
         - topics, year, place, action and key_facts: the details that help to find it again.
 
@@ -74,8 +78,11 @@ module KalavaraStash
           Sub-Domain is the country, then the region or state, then the city or place. Without a
           country, use ["Trips", "General"]. If the length is known, put it in topics, for example
           "Weekend Trip", never in the path.
-        - Career: job roles and their skills, courses, certificates, interviews and salaries, and
-          tools and methods to work better, in ["Career", "Productivity Boosters"].
+        - Career: job roles and their skills, courses, certificates, interviews and salaries. A
+          link about a role, what it does or what it pays goes to ["Career", "Job Roles"], for
+          example a well paid job as a Forward Deployed Engineer (FDE).
+          ["Career", "Productivity Boosters"] is only for tools and methods to work better or
+          faster, never for a job, a role or a salary.
         - AI: everything mainly about AI: tools, models, agents, prompts, news, and how to build
           something with it, such as a software factory. Only AI jobs and interviews are Career.
         - Finance: saving, investing, tax, loans, insurance and budgets.
@@ -85,7 +92,8 @@ module KalavaraStash
 
         When a link fits more than one Domain, choose by what it is mainly about and what the
         person would use it for. Docker on a home NAS is Hobbies, Docker for a job interview is
-        Career.
+        Career. The deeper names in this text are only examples: never choose one because it is
+        named here, or because it is the only one that exists.
 
         When none of them fits, use another Domain that already exists, or create a new one with
         its own levels, for example "Health". "Technology" is only for general tech, such as
@@ -223,7 +231,7 @@ module KalavaraStash
       # The name shown to the user, for example "Groq"
       def name = self.class.name.split("::").last
 
-      # Returns a Hash with the fields of SCHEMA.
+      # Returns a Hash with the fields of SCHEMA, and the :model that answered.
       #
       # categories: the tree as text (see Taxonomy#for_ai)
       # brain: what we learned before, as text (see Brain#for_ai)
@@ -284,7 +292,7 @@ module KalavaraStash
           models.each_with_index do |name, index|
             answer = yield with_model(name).send(:ask, prompt, instructions, schema)
             log_answer(name, index)
-            return answer
+            return { **answer, model: name }
           rescue Error => e
             @logger&.warn("AI model #{name} failed: #{e.message}")
             raise if e.is_a?(AccountError) || name == models.last
@@ -371,7 +379,7 @@ module KalavaraStash
         answer[:path] = texts(answer[:path], Taxonomy::MAX_LEVELS).flat_map { |name| Taxonomy.path(name) }.first(Taxonomy::MAX_LEVELS)
         raise unreadable if answer[:path].empty?
 
-        answer[:subject] = text_or_nil(answer[:subject])
+        %i[subject reason second_choice].each { |field| answer[field] = text_or_nil(answer[field]) }
         answer[:year] = Integer(answer[:year], exception: false)
         answer[:action] = ACTIONS.find { |action| action.casecmp?(answer[:action].to_s) }
         { topics: 5, place: 5, key_facts: 4, tags: 5 }.each { |field, max| answer[field] = texts(answer[field], max) }

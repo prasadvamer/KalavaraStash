@@ -81,6 +81,10 @@ module KalavaraStash
       [overview(text), *full].reject(&:empty?).join("\n\n")
     end
 
+    # What #for_ai sends for this text, for the user: how many rules, and the names of the
+    # complete guides.
+    def used(text) = { rules: rules_for(text).size, guides: relevant(text).map(&:name) }
+
     # One line for each guide, and the rules.
     def overview(text)
       lines = best(useful_guides, text, SHORT_GUIDES).map { |row| "- #{row.name}: #{first_line(row.guide)}" }

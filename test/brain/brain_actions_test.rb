@@ -6,7 +6,7 @@ require_relative "../../lib/kalavara_stash/links/metadata"
 require_relative "../../lib/kalavara_stash/users"
 
 module KalavaraStash
-  # Learning, the button "✏️ Fix", and merging or renaming categories.
+  # Learning, the button "❌ Wrong", and merging or renaming categories.
   class BrainActionsTest < Minitest::Test
     ME = 1
     FRIEND = 3
@@ -29,20 +29,24 @@ module KalavaraStash
 
     class FakeStore
       attr_accessor :error
-      attr_reader :items, :updates, :moves
+      attr_reader :items, :updates, :moves, :checks
 
       def initialize
         @items = []
         @updates = []
         @moves = []
+        @checks = []
       end
 
       def save(**link)
-        @items << NotionStore::Item.new(id: LINK, **link.slice(:title, :url, :path, :saved_by_id, :note))
+        @items << NotionStore::Item.new(id: LINK, **link.slice(:title, :url, :path, :saved_by_id, :note, :ai_path, :why, :prompt))
         LINK
       end
 
       def update(id, **answer)
+        answer.slice(:check, :ai_path, :why, :prompt).each { |field, value| row(id)[field] = value }
+        return @checks << answer if answer.key?(:check) && !answer.key?(:path) # only what the user says
+
         @updates << answer
         answer.slice(:title, :path).each { |field, value| row(id)[field] = value }
         row(id).has_path = true
@@ -51,6 +55,7 @@ module KalavaraStash
       def find(id) = row(id)&.dup
       def row(id) = @items.find { |item| item.id.delete("-") == id.delete("-") }
       def all = @items
+      def checked = @items.select(&:check)
 
       def all_in(path) = @items.select { |item| item.path.first(path.size) == path }.map(&:dup)
 
@@ -313,6 +318,104 @@ module KalavaraStash
       assert_includes texts.last, "can fix this link"
       say("it is a movie", from: FRIEND)
       assert_empty @store.updates
+    end
+
+    # --- Checking how a link was sorted ---
+
+    def answer_with_reason(**changes)
+      @categorizer.answer = { title: "The Film", path: %w[Movies Thrillers], summary: "S", tags: [], confidence: "high", model: "m1",
+                              reason: "It is a film.", second_choice: "Films > Dramas", **changes }
+    end
+
+    def test_why_shows_how_it_was_sorted
+      @brain_store.add(kind: "Prompt", name: "Filing prompt v2", guide: "My way", ticked: [:active])
+      @brain_store.add(kind: "Category", name: "Movies > Thrillers", guide: "About Ruby blocks")
+      @handler = new_handler
+      answer_with_reason
+      say("https://example.com/a my note")
+      press("why:#{PLAIN_LINK}", from: FRIEND)
+      text = texts.last
+      assert text.start_with?("🔍 The Film\nPlace: Movies > Thrillers\n\nReason: It is a film.\nSecond choice: Films > Dramas\nRead: title"), text
+      ['Your note: "my note"', "Rules used: 1", "Complete guides used: Movies > Thrillers", "Prompt: Filing prompt v2", "Model: m1, confidence: high"].each { |part| assert_includes text, part }
+      refute_includes text, "Web search"
+    end
+
+    def test_why_for_an_older_link
+      save_link # without a model there is nothing to save
+      press("why:#{PLAIN_LINK}")
+      assert_includes texts.last, "I did not save how"
+      @store.items.clear
+      press("why:#{PLAIN_LINK}")
+      assert_equal "This link is already deleted.", texts.last
+    end
+
+    def test_correct_and_wrong
+      answer_with_reason
+      save_link
+      press("ok:#{PLAIN_LINK}")
+      assert_equal [{ check: "Correct" }], @store.checks
+      assert_empty rules - ["No tips"]
+
+      press("fix:#{PLAIN_LINK}") # changed their mind
+      assert_equal({ check: "Wrong" }, @store.checks.last)
+      press("ok:#{PLAIN_LINK}") # and back, nothing has moved yet
+      assert_equal({ check: "Correct" }, @store.checks.last)
+
+      press("fix:#{PLAIN_LINK}")
+      answer_with_reason(path: %w[Films Dramas])
+      say("it is a drama")
+      item = @store.row(LINK)
+      assert_equal [%w[Films Dramas], "Movies > Thrillers", "Wrong"], [item.path, item.ai_path, item.check]
+      press("why:#{PLAIN_LINK}")
+      assert_includes texts.last, "Place: Films > Dramas\nFirst place: Movies > Thrillers\nYou said: ❌ Wrong\n"
+
+      press("ok:#{PLAIN_LINK}") # the new place is right, the first one stays wrong
+      assert_equal "Wrong", item.check
+      assert_includes texts.last, "still counts it as wrong"
+    end
+
+    def test_who_can_check_what
+      save_link
+      press("ok:#{PLAIN_LINK}", from: FRIEND)
+      assert_equal "Only Test can check this link.", texts.last
+      @store.row(LINK).path = ["Unsorted", "To Review"]
+      press("ok:#{PLAIN_LINK}")
+      assert_includes texts.last, "did not sort this link yet"
+      press("fix:#{PLAIN_LINK}")
+      assert_empty @store.checks # nobody sorted it, so nothing was wrong
+
+      @store.row(LINK).path = %w[Videos Clips] # from before we saved the first place
+      press("ok:#{PLAIN_LINK}")
+      assert_equal [{ check: "Correct", ai_path: "Videos > Clips" }], @store.checks
+    end
+
+    def test_review
+      say("/review")
+      assert_includes texts.last, "No link is checked yet"
+      { "v2" => %w[Correct Correct Wrong], "v1" => %w[Wrong Wrong Wrong], nil => ["Correct"] }.each do |prompt, checks|
+        checks.each { |check| add_links(1, %w[Career Jobs], check: check, prompt: prompt, ai_path: "Career > Boosters") }
+      end
+      add_links(1, %w[Career Boosters], check: "Wrong", prompt: "v1", ai_path: "Career > Boosters") # not corrected yet
+      add_links(1, ["Films"])
+      say("/review")
+      assert_equal "🎯 How well the links were sorted\n\nv2: 2 correct, 1 wrong (67% correct)\n• Career > Boosters → Career > Jobs (1), such as \"Link 2\"\n\n" \
+                   "v1: 0 correct, 4 wrong (0% correct)\n• Career > Boosters → Career > Jobs (3), such as \"Link 3\"\n• Career > Boosters (1), such as \"Link 7\"\n\n" \
+                   "Unknown prompt: 1 correct, 0 wrong (100% correct)", texts.last
+    end
+
+    def test_reclassify_leaves_checked_links_alone_and_saves_the_reason
+      add_links(1, %w[Films Dramas], check: "Correct", ai_path: "Films > Dramas")
+      add_links(1, %w[Films Dramas], check: "Wrong", ai_path: "Movies")
+      add_links(1, %w[Films Dramas], check: "Wrong", ai_path: "Films > Dramas") # wrong, but nobody said where it belongs
+      add_links(1, %w[Films Dramas])
+      answer_with_reason
+      say("/reclassify films")
+      assert_includes texts.last, "Links: 2,"
+      press("sort:all", text: texts.last)
+      assert_equal ["Films > Dramas", "Films > Dramas", "Movies > Thrillers", "Movies > Thrillers"], paths
+      item = @store.items[2]
+      assert_equal [nil, "Movies > Thrillers", "Built-in"], [item.check, item.ai_path, item.prompt]
+      refute_includes item.why, "Complete guides"
     end
 
     # --- Merging, moving and splitting ---

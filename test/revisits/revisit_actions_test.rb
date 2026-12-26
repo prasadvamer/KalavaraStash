@@ -47,6 +47,7 @@ module KalavaraStash
 
       def find(id) = @items.find { |item| item.id.delete("-") == id.delete("-") }
       def trash(id) = @items.delete(find(id))
+      def update(id, **answer) = answer.each { |field, value| find(id)[field] = value }
       def latest(**) = @items
       def in_branch(path, **) = @items.select { |item| item.path.first(path.size) == path }
       def search(word, **) = @items.select { |item| item.title.include?(word) }
@@ -117,8 +118,19 @@ module KalavaraStash
     # --- Setting ---
 
     def test_buttons_under_a_new_link
-      assert_equal ["3 days", "Friday", "1 week", "1 month", "Custom", "No revisit", "✏️ Fix", "🗑 Delete"], save_link.keys
+      assert_equal ["3 days", "Friday", "1 week", "1 month", "Custom", "No revisit", "✅ Correct", "❌ Wrong", "🔍 Why?", "🗑 Delete"], save_link.keys
       assert_empty @revisits.rows
+    end
+
+    def test_correct_only_changes_its_own_button
+      before = save_link
+      tap("✅ Correct")
+      assert_equal "Correct", @store.items.first.check
+      after = buttons(@api.buttons.last)
+      assert_equal "none", after["☑️ Marked as correct"]
+      assert_equal before.except("✅ Correct"), after.except("☑️ Marked as correct")
+      press("none")
+      assert_equal 1, @api.sent.size
     end
 
     def test_each_choice_sets_the_revisit
@@ -128,7 +140,7 @@ module KalavaraStash
         assert_equal [[ME, date, "Pending"]], dues, label # moved, not added
       end
       assert_equal LINK, @revisits.rows.first.link_id
-      assert_equal ["⏰ Thu 14 Jan", "✏️ Fix", "🗑 Delete"], buttons(@api.buttons.last).keys
+      assert_equal ["✅ Correct", "❌ Wrong", "🔍 Why?", "⏰ Thu 14 Jan", "🗑 Delete"], buttons(@api.buttons.last).keys
       assert_equal 7, @api.buttons.last[:message_id]
     end
 
@@ -177,7 +189,7 @@ module KalavaraStash
       press(choices["No revisit"])
       assert_empty @revisits.rows
       small = buttons(@api.buttons.last)
-      assert_equal ["⏰ Revisit", "✏️ Fix", "🗑 Delete"], small.keys
+      assert_equal ["✅ Correct", "❌ Wrong", "🔍 Why?", "⏰ Revisit", "🗑 Delete"], small.keys
       press(small["⏰ Revisit"])
       assert_equal choices, buttons(@api.buttons.last)
     end
@@ -237,7 +249,7 @@ module KalavaraStash
       assert_equal "nice", @store.saved.first[:note]
       assert_equal ["nice"], @categorizer.notes
       assert last_text.end_with?("⏰ Revisit: Thu 17 Dec 2026, 10:00 JST")
-      assert_equal ["⏰ Thu 17 Dec", "✏️ Fix", "🗑 Delete"], buttons(@api.sent.last).keys
+      assert_equal ["✅ Correct", "❌ Wrong", "🔍 Why?", "⏰ Thu 17 Dec", "🗑 Delete"], buttons(@api.sent.last).keys
     end
 
     def test_the_date_waits_for_the_answer_about_the_link
@@ -278,7 +290,7 @@ module KalavaraStash
       say("/recent")
       tap("1️⃣")
       assert_equal "#{last_text}\n\n#{LINE}\n👉 1️⃣ Appam", @api.edited.last[:text]
-      assert_equal ["✅ Mark as done", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      assert_equal ["✅ Mark as done", "⏰ Set a revisit", "✅ Correct", "❌ Wrong", "🔍 Why?", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
       list = @api.sent.last
       tap("⬅ Back to the list", @api.edited)
       assert_equal list.values_at(:text, :reply_markup), @api.edited.last.values_at(:text, :reply_markup)
@@ -298,7 +310,7 @@ module KalavaraStash
       assert_equal %w[Done Done], @revisits.rows.map(&:status)
       assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n✅ Done")
       assert_equal 1, @api.edited.last[:text].scan(LINE).size # the old one was replaced
-      assert_equal ["👀 Mark as to do", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      assert_equal ["👀 Mark as to do", "⏰ Set a revisit", "✅ Correct", "❌ Wrong", "🔍 Why?", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
 
       tap("👀 Mark as to do", @api.edited)
       assert_equal [[FRIEND, "2026-12-14", "Done"]], dues # the one of my friend stays
@@ -726,12 +738,12 @@ module KalavaraStash
     def test_not_set_up
       @handler = new_handler(nil)
       say("https://example.com/a revisit 3d")
-      assert_equal ["✏️ Fix", "🗑 Delete"], buttons(@api.sent.last).keys
+      assert_equal ["✅ Correct", "❌ Wrong", "🔍 Why?", "🗑 Delete"], buttons(@api.sent.last).keys
       assert_equal "revisit 3d", @store.saved.first[:note]
       say("/recent")
       assert_equal ["1️⃣"], buttons(@api.sent.last).keys
       tap("1️⃣")
-      assert_equal ["🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      assert_equal ["✅ Correct", "❌ Wrong", "🔍 Why?", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
       press(buttons(@api.sent.last)["1️⃣"].sub("i:", "m:")) # an old page
       assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
       %w[/revisits /todo /done].each do |command|

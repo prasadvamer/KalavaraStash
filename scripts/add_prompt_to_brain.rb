@@ -1,7 +1,9 @@
 # Copies the text that tells the AI how to file a link from the code into the Stash Brain, where
-# you can change it. It adds the checkboxes "Active" and "Always", and the row "Filing prompt v1".
+# you can change it. The first time it adds the checkboxes "Active" and "Always" and the row
+# "Filing prompt v1". When the code has a newer text, it adds that as the next version and makes
+# it active. The older versions stay in Notion.
 #
-# Your guides and rules stay as they are. Run it once, while the bot is stopped:
+# Your guides and rules stay as they are. Run it while the bot is stopped:
 #
 #   docker compose stop
 #   docker compose run --rm kalavarastash ruby scripts/add_prompt_to_brain.rb           # only shows what would change
@@ -27,7 +29,7 @@ begin
   migration = KalavaraStash::PromptMigration.new(token: token, database_id: database_id)
   steps = migration.steps
   if steps.empty?
-    puts "Nothing to do: the Stash Brain already has the columns and a prompt."
+    puts "Nothing to do: the Stash Brain already has the prompt from the code."
   elsif ARGV.include?("--apply")
     migration.apply
     puts "Done:", steps.map { |step| "  #{step}" }, "You can start the bot again: docker compose up -d"

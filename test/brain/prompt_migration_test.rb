@@ -90,15 +90,31 @@ module KalavaraStash
       assert_empty migration.steps
     end
 
-    def test_leaves_the_prompts_of_the_user_alone
-      columns = { **OLD, "Active" => "checkbox", "Always" => "checkbox" }
-      [[row("Prompt", "Filing prompt v1", "my text")],
-       [row("Prompt", "Filing prompt v1", PromptMigration::TEXT), row("Prompt", "v2", "my text", active: true)]].each do |pages|
-        migration = migration(columns, *pages)
-        assert_empty migration.steps
-        migration.apply
-        assert_nil migration.writes
-      end
+    NEW = { **OLD, "Active" => "checkbox", "Always" => "checkbox" }.freeze
+
+    def test_a_newer_text_in_the_code_becomes_the_next_version
+      old = row("Prompt", "Filing prompt v1", "old text", active: true)
+      migration = migration(NEW, old)
+      assert_equal ["new row: \"Filing prompt v2\" with the prompt from the code (#{PromptMigration::TEXT.size} characters)",
+                    'untick Active in "Filing prompt v1" (the row stays)', 'tick Active in "Filing prompt v2"'], migration.steps
+      migration.apply
+      assert_equal [["Filing prompt v1", "old text", false], ["Filing prompt v2", PromptMigration::TEXT, true]],
+                   migration.all.map { |row| [row.name, row.guide, row.active] }
+      assert_empty migration.steps
+    end
+
+    def test_a_damaged_new_version_leaves_the_old_one_active
+      migration = migration(NEW, row("Prompt", "Filing prompt v1", "old text", active: true))
+      migration.damage = true
+      assert_raises(NotionDatabase::Error) { migration.apply }
+      assert_equal [true, false], migration.all.map(&:active)
+    end
+
+    def test_a_newer_version_of_the_user_stays_active
+      migration = migration(NEW, row("Prompt", "Filing prompt v1", PromptMigration::TEXT), row("Prompt", "v2", "my text", active: true))
+      assert_empty migration.steps
+      migration.apply
+      assert_nil migration.writes
     end
 
     def test_a_damaged_copy_is_never_active

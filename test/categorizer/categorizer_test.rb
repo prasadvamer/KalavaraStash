@@ -327,6 +327,14 @@ module KalavaraStash
       assert_operator prompt.index("Old title"), :<, prompt.index("it is a movie")
     end
 
+    def test_the_answer_says_why_and_which_model
+      provider = groq
+      stub_http(provider, [200, openai_answer(ANSWER.merge(reason: " It is a recipe. ", second_choice: "null").to_json)], [200, openai_answer(ANSWER.to_json)])
+      assert_equal ["It is a recipe.", nil, "openai/gpt-oss-120b"], categorize(provider).values_at(:reason, :second_choice, :model)
+      assert_nil categorize(provider)[:reason] # not every model follows the schema
+      assert_equal Categorizer::Base::SCHEMA[:properties].keys.map(&:to_s), Categorizer::Base::SCHEMA[:required]
+    end
+
     def test_the_filing_text_can_come_from_the_user
       provider = groq
       requests = stub_http(provider, *Array.new(3) { [200, openai_answer(ANSWER.to_json)] })

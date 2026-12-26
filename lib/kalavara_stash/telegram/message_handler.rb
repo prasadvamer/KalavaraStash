@@ -4,6 +4,7 @@ require_relative "../brain/brain_actions"
 require_relative "browser"
 require_relative "button_lines"
 require_relative "../categorizer/categorizer"
+require_relative "check_actions"
 require_relative "delete_buttons"
 require_relative "fix_actions"
 require_relative "link_actions"
@@ -24,6 +25,7 @@ module KalavaraStash
   # Decides what to do with each Telegram message and each pressed button.
   class MessageHandler
     include RevisitActions
+    include CheckActions
     include FixActions
     include LinkActions
     include BrainActions
@@ -35,7 +37,7 @@ module KalavaraStash
     # For the menu button of Telegram, in this order. The descriptions are in
     # config/message_formats.yml, under "commands".
     LEVELS_BELOW = %w[sub_domain area division focus].freeze # the first level is the domain
-    COMMANDS = %w[start recent domains search revisits todo done delete ai reclassify refresh myid help].freeze
+    COMMANDS = %w[start recent domains search revisits todo done delete ai review reclassify refresh myid help].freeze
 
     # { "start" => "🚀 Show buttons and help", ... }
     def self.menu = COMMANDS.to_h { |command| [command, Texts["commands.#{command}"]] }
@@ -217,6 +219,7 @@ module KalavaraStash
       when "/unwatched" then show(chat_id, user_id, "/todo", args)
       when "/watched" then show(chat_id, user_id, "/done", args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
+      when "/review" then show_review(chat_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
       when "/refresh"
         items = @store.all
@@ -328,7 +331,7 @@ module KalavaraStash
       place = Taxonomy.text(path)
       @logger.debug("Domain: #{place} (the AI wrote #{Taxonomy.text(result[:path])})") if path != result[:path]
       start = Log.clock
-      page_id = @store.save(**result.slice(*ANSWER_FIELDS), url: url, path: path,
+      page_id = @store.save(**result.slice(*ANSWER_FIELDS), **decision(info, url ? note : "", result, path), url: url, path: path,
                             platform: info.platform, thumbnail: info.thumbnail, note: note,
                             saved_by: @users.name(user_id), saved_by_id: user_id)
       @logger.info("Saved to Notion in #{Log.since(start)}: #{place}, " \
@@ -399,7 +402,7 @@ module KalavaraStash
       return answer if results.empty?
 
       begin
-        @categorizer.categorize(info, **options, findings: { query: query, results: results })
+        { **@categorizer.categorize(info, **options, findings: { query: query, results: results }), searched: query }
       rescue Categorizer::Error => e
         @logger.warn("No second answer after the web search: #{e.message}")
         answer
@@ -456,8 +459,8 @@ module KalavaraStash
       sort = SortActions.parse(query.data)
       return press_sort_button(query, sort) if sort
 
-      fix_id = FixButton.parse(query.data)
-      return ask_for_correction(chat_id, query.from.id, fix_id) if fix_id
+      check = CheckButtons.parse(query.data)
+      return press_check_button(query, *check) if check
 
       action, page_id = DeleteButtons.parse(query.data)
       case action

@@ -193,6 +193,22 @@ module KalavaraStash
       assert_equal [{ number: nil }, { select: nil }, { rich_text: [] }], last_body[:properties].values_at("Year", "Action", "Subject")
     end
 
+    def test_how_a_link_was_sorted
+      @store.update("p1", check: nil, ai_path: "Movies > Old", why: "r" * 2500, prompt: "one, two", ai_model: "m")
+      properties = last_body[:properties]
+      assert_equal [{ select: nil }, { select: { name: "one two" } }, { select: { name: "m" } }], properties.values_at("Check", "Prompt", "AI model")
+      assert_equal 3, properties["Why"][:rich_text].size
+
+      checked = { "Check" => { "select" => { "name" => "Wrong" } }, "AI path" => { "rich_text" => [{ "plain_text" => "Food > Soups" }] },
+                  "Prompt" => { "select" => { "name" => "v1" } } }
+      same = checked.merge("AI path" => { "rich_text" => [{ "plain_text" => "Food" }] })
+      @store.answers = [{ "results" => [page("A", levels: checked), page("B", levels: same), page("Old")] }]
+      items = @store.checked
+      assert_equal({ property: "Check", select: { is_not_empty: true } }, last_body[:filter])
+      assert_equal ["Wrong", "Food > Soups", "v1"], [items.first.check, items.first.ai_path, items.first.prompt]
+      assert_equal [[true, true], [false, false], [false, false]], items.map { |item| [item.moved?, item.settled?] }
+    end
+
     def test_update_can_change_only_some_columns
       @store.update("p1", year: 2025)
       assert_equal({ "Year" => { number: 2025 } }, last_body[:properties])

@@ -7,9 +7,12 @@ module KalavaraStash
   class NotionStore < NotionDatabase
     # id is the Notion page id.
     # path is the place in the domain tree, for example ["Technology", "AI"].
+    # check, ai_path, why, prompt: how the AI sorted it, see CheckActions. nil or empty for older
+    # links. The lists do not read why.
     # saved_by_id is a Telegram user id, saved_by the name that was stored with it.
     # has_path: false for links from before the tree had more than 2 levels, when nothing moved them since.
-    Item = Struct.new(:id, :title, :url, :path, :saved_by, :saved_by_id, :note, :summary, :has_path, keyword_init: true) do
+    Item = Struct.new(:id, :title, :url, :path, :saved_by, :saved_by_id, :note, :summary, :has_path,
+                      :check, :ai_path, :why, :prompt, keyword_init: true) do
       def category = path&.first
 
       # A text that was saved without a link. The whole text is in the note.
@@ -17,7 +20,17 @@ module KalavaraStash
 
       # For the lists
       def address = text? ? Texts["general.text_address"] : url
+
+      # The place is not the one that the AI chose first.
+      def moved? = !ai_path.to_s.empty? && ai_path != Taxonomy.text(path)
+
+      # The user said where it belongs, so the AI does not sort it again.
+      def settled? = category != Taxonomy::UNSORTED && (check == CORRECT || (check == WRONG && moved?))
     end
+
+    # What the user says about the place that the AI chose.
+    CORRECT = "Correct".freeze
+    WRONG = "Wrong".freeze
 
     # One column for each level of the tree.
     LEVELS = ["Domain", "Sub-Domain", "Area", "Division", "Focus"].freeze
@@ -47,7 +60,12 @@ module KalavaraStash
       "Note" => "rich_text",
       "Saved by" => "select",
       "Saved by ID" => "rich_text", # names can change, so we filter by this id
-      "Saved on" => "created_time"
+      "Saved on" => "created_time",
+      "Check" => "select", # what the user says: Correct or Wrong
+      "AI path" => "rich_text", # the first place, before the user corrected it
+      "Why" => "rich_text",
+      "Prompt" => "select", # the version of the prompt
+      "AI model" => "select"
     }.freeze
 
     # A search also looks at the names in these columns, the most important ones first.
@@ -55,7 +73,7 @@ module KalavaraStash
     # A short word can be in very many tags, and a filter should not get too long.
     MAX_SEARCHED_OPTIONS = 90
 
-    ITEM_COLUMNS = ["Name", "URL", *LEVELS, "Path", "Saved by", "Saved by ID", "Note", "Summary"].freeze
+    ITEM_COLUMNS = ["Name", "URL", *LEVELS, "Path", "Saved by", "Saved by ID", "Note", "Summary", "Check", "AI path", "Prompt"].freeze
 
     # owner_id: links without a "Saved by ID" (the old ones) belong to this user.
     def initialize(owner_id: nil, **settings)
@@ -107,6 +125,9 @@ module KalavaraStash
       conditions << { property: LEVELS[path.size], select: { is_empty: true } } if only && LEVELS[path.size]
       latest(conditions: conditions, **options)
     end
+
+    # Every link that a user marked as correct or wrong, newest first.
+    def checked = collect({ property: "Check", select: { is_not_empty: true } })
 
     # The word can be anywhere in the texts, or in the name of a domain, topic or tag.
     def search(word, **options)
@@ -185,6 +206,11 @@ module KalavaraStash
           when :key_facts then ["Key facts", { rich_text: rich_text(value.join("\n")) }]
           when :summary then ["Summary", { rich_text: rich_text(value) }]
           when :tags then ["Tags", { multi_select: options(value) }]
+          when :check then ["Check", { select: value && { name: value } }]
+          when :ai_path then ["AI path", { rich_text: rich_text(value) }]
+          when :why then ["Why", { rich_text: long_text(value) }]
+          when :prompt then ["Prompt", { select: { name: self.class.option_name(value) } }]
+          when :ai_model then ["AI model", { select: { name: self.class.option_name(value) } }]
           else raise ArgumentError, "unknown field #{field}"
           end
         columns[column] = content
@@ -212,7 +238,9 @@ module KalavaraStash
                path: LEVELS.map { |column| select(page, column) }.take_while { |name| name },
                saved_by: select(page, "Saved by"), saved_by_id: id.zero? ? @owner_id : id,
                note: plain_text(page, "Note", "rich_text"), summary: plain_text(page, "Summary", "rich_text"),
-               has_path: !plain_text(page, "Path", "rich_text").empty?)
+               has_path: !plain_text(page, "Path", "rich_text").empty?,
+               check: select(page, "Check"), ai_path: plain_text(page, "AI path", "rich_text"),
+               why: plain_text(page, "Why", "rich_text"), prompt: select(page, "Prompt"))
     end
   end
 end

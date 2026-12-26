@@ -60,6 +60,7 @@ module KalavaraStash
 
       def find(id) = @items.find { |item| item.id == id }
       def trash(id) = @items.delete(find(id))
+      def update(*, **) = nil
       def all_in(_path) = @items
 
       def latest(**)

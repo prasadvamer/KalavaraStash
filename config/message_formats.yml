@@ -86,6 +86,7 @@ commands:
   done: "✅ Links marked as done"
   delete: "🗑 Delete the link you reply to"
   ai: "🤖 Status of the AI and services"
+  review: "🎯 How well the links were sorted"
   reclassify: "🔁 Sort saved links again"
   refresh: "🔄 Reload after editing Notion"
   myid: "🆔 Your Telegram user id"
@@ -108,7 +109,7 @@ help:
 
     You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link or text. I send it to you at 10:00 (Japan time), and again at 18:00 if you did not press Done.
 
-    Did I get it wrong? Tap ✏️ Fix under the "Saved" message and tell me what to change.
+    Did I sort it well? Tap ✅ Correct or ❌ Wrong under the "Saved" message. After ❌ Wrong, tell me what to change. 🔍 Why? shows how I decided.
 
     Everything below works for links and for texts.
 
@@ -130,6 +131,7 @@ help:
     👀 /todo - links you did not mark as done yet, by domain: /todo Movies
     ✅ /done - links you marked as done
     🗑 /delete - reply with this to a "Saved" message to delete that link
+    🎯 /review - how often the links were sorted right, and the mistakes
     🔁 /reclassify - sort saved links again, all or one domain: /reclassify Food
     🔄 /refresh - reload domains after you edit Notion
     🤖 /ai - do the AI, web search and Notion work, and how much is used
@@ -287,7 +289,7 @@ saved:
   #
   # Saved: Recipes > Breakfasts
   # How to make soft appam.
-  # (Not sure about this one. Tap ✏️ Fix to correct me.)
+  # (Not sure about this one. Tap ❌ Wrong to correct me.)
   # ⏰ Revisit: Tue 15 Dec 2026, 10:00 JST
   message: |
     Saved: {place}
@@ -295,7 +297,7 @@ saved:
     {not_sure}][
     ⏰ Revisit: {revisit}][
     {revisit_failed}]
-  not_sure: "(Not sure about this one. Tap ✏️ Fix to correct me.)"
+  not_sure: "(Not sure about this one. Tap ❌ Wrong to correct me.)"
   revisit_failed: "(I could not set the revisit. Please choose a day below.)"
 
   # When: {summary} when the AI did not work. {problem} is one of the texts in ai_errors.
@@ -310,11 +312,81 @@ saved:
     {url}
 
   # Under a "Saved" message
-  fix_button: "✏️ Fix"
   delete_button: "🗑 Delete"
 
+check:
+  # Under a "Saved" message, and for one link of a list
+  correct_button: "✅ Correct"
+  wrong_button: "❌ Wrong"
+  why_button: "🔍 Why?"
+  # When: in the place of the Correct button, after a tap on it.
+  marked_button: "☑️ Marked as correct"
+
+  # When: the Correct button does not count.
+  not_yours: "Only {name} can check this link."
+  not_sorted: "The AI did not sort this link yet. Tap ❌ Wrong and tell me where it belongs."
+  stays_wrong: "Good. /review still counts it as wrong, because the first place was wrong."
+
+  # When: the Why button. {first} is only there when the link was moved, {checked} is one of the
+  # two buttons, and {why} is the text in record or no_record.
+  # 🔍 High paying career as an FDE
+  # Place: Career > Job Roles
+  # First place: Career > Productivity Boosters
+  # You said: ❌ Wrong
+  #
+  # Reason: ...
+  why: |
+    🔍 {title}
+    Place: {place}[
+    First place: {first}][
+    You said: {checked}]
+
+    {why}
+  no_record: "I did not save how this link was sorted. I do that for new links, and after /reclassify."
+
+  # When: saved in the column "Why" in Notion for each link, and shown by the Why button. {search}
+  # are the words of the web search, and {read} is made of the texts below.
+  # Reason: The reel is about a well paid job.
+  # Second choice: Career
+  # Read: title, description
+  # Rules used: 2
+  # Complete guides used: Career > Job Roles
+  # Prompt: Filing prompt v2
+  # Model: gemini-3.5-flash-lite, confidence: high
+  record: |
+    [Reason: {reason}
+    ][Second choice: {second}
+    ]Read: {read}[
+    Web search: {search}][
+    Your note: {note}]
+    Rules used: {rules}[
+    Complete guides used: {guides}]
+    Prompt: {prompt}
+    Model: {model}[, confidence: {confidence}]
+  built_in: "Built-in"
+  read_title: "title"
+  read_description: "description"
+  read_author: "author"
+  read_text: "text"
+  read_nothing: "nothing from the page"
+
+  # When: /review
+  # 🎯 How well the links were sorted
+  #
+  # Filing prompt v2: 14 correct, 6 wrong (70% correct)
+  # • Career > Productivity Boosters → Career > Job Roles (3), such as "High paying career"
+  review: |
+    🎯 How well the links were sorted
+
+    {versions}
+  version: "{prompt}: {correct} correct, {wrong} wrong ({percent}% correct)[\n{mistakes}]"
+  mistake: "• {from}[ → {to}] ({count}), such as \"{title}\""
+  # When: {prompt}, for links from before the bot saved it.
+  no_prompt: "Unknown prompt"
+  none: "No link is checked yet. Tap ✅ Correct or ❌ Wrong under a \"Saved\" message."
+
 fix:
-  # When: the Fix button. {example} is the text below. It is also sent alone, to ask again.
+  # When: the Wrong button. {example} is the text below. It is also sent alone, to ask again.
   # What should I change about "Appam"?
   # Send it in your own words, for example: "This is about the movie, put it in Movies".
   ask: |
@@ -634,7 +706,7 @@ sort:
     Branch: {branch}
     Links: {count}, from everybody who uses this bot
 
-    The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. This needs {count} AI requests and about {minutes} min.
+    The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. Links that you marked as correct or corrected are left out. This needs {count} AI requests and about {minutes} min.
   everything: "everything"
   # Yes, all 12
   all_button: "Yes, all {count}"
@@ -648,7 +720,7 @@ sort:
   # When: /reclassify cannot start.
   busy: "I am still sorting links. Please wait until that is done."
   no_category: "No domain \"{name}\". Send /domains to see all."
-  no_links: "There are no links to sort."
+  no_links: "There are no links to sort. Links that you marked as correct or corrected are left out."
 
   # When: while it works. {title} is one of the two titles.
   # 🔁 Sorting Movies: 5 of 12

@@ -25,6 +25,9 @@ module KalavaraStash
 
     # --- /reclassify ---
 
+    # Links that the user marked as correct, or corrected, stay where they are.
+    def links_to_sort(path) = @store.all_in(path).reject(&:settled?)
+
     # args: nothing, or the names of a branch
     def ask_to_sort(chat_id, args)
       return reply(chat_id, Texts["sort.busy"], temporary: :error) if @sorting
@@ -32,7 +35,7 @@ module KalavaraStash
       path, rest = args.empty? ? [[], ""] : @taxonomy.split_query(args)
       return reply(chat_id, Texts["sort.no_category", name: args], temporary: :error) if path.nil? || !rest.empty?
 
-      items = @store.all_in(path)
+      items = links_to_sort(path)
       return reply(chat_id, Texts["sort.no_links"], temporary: :error) if items.empty?
 
       old = items.count { |item| !item.has_path }
@@ -62,7 +65,7 @@ module KalavaraStash
       path = name == Texts["sort.everything"] ? [] : Taxonomy.path(name)
       return edit(chat_id, message_id, Texts["tree.old_question"], temporary: :error) if name.nil? || (path.any? && !@taxonomy.branch?(path))
 
-      items = @store.all_in(path)
+      items = links_to_sort(path)
       items = items.reject(&:has_path) if choice == "new"
       tree = tree_without(items)
       sort_in_background(chat_id, message_id, items, Texts["sort.title_sorting", branch: name]) { |item| sort_again(item, tree) }
@@ -84,7 +87,7 @@ module KalavaraStash
       # A link that the AI never saw has no good title and summary yet.
       fields = item.category == Taxonomy::UNSORTED ? MessageHandler::ANSWER_FIELDS : DETAILS
       fields -= [:title] if item.text? # it is the beginning of the text
-      put(item, path, **result.slice(*fields))
+      put(item, path, **result.slice(*fields), **decision(info, note, result, path, guides: false))
       tree.add(path)
       path == item.path ? :same : :moved
     end

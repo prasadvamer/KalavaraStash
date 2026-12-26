@@ -1,9 +1,8 @@
 require_relative "../categorizer/categorizer"
-require_relative "fix_button"
 require_relative "../texts"
 
 module KalavaraStash
-  # The part of MessageHandler that corrects a saved link: the user presses "✏️ Fix", says in
+  # The part of MessageHandler that corrects a saved link: the user presses "❌ Wrong", says in
   # normal words what is wrong, and the AI files the link again.
   module FixActions
     private
@@ -13,6 +12,7 @@ module KalavaraStash
       return reply(chat_id, Texts["delete.already_deleted"], temporary: :error) unless item
       return reply(chat_id, Texts["fix.not_yours", name: @users.name(item.saved_by_id)], temporary: :error) unless item.saved_by_id == user_id
 
+      mark_wrong(page_id, item)
       # The next message answers this question, and no other one.
       @searching.delete(chat_id)
       @asked_date.delete([chat_id, user_id])

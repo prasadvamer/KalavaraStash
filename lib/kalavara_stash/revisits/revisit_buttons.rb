@@ -1,5 +1,5 @@
+require_relative "../telegram/check_buttons"
 require_relative "../telegram/delete_buttons"
-require_relative "../telegram/fix_button"
 require_relative "../texts"
 
 module KalavaraStash
@@ -24,13 +24,13 @@ module KalavaraStash
 
     # Under a new "Saved" message.
     def for_new_link(link_id, test_minutes: nil)
-      { inline_keyboard: choices("save", link_id, test_minutes: test_minutes) + [[FixButton.button(link_id), delete_link(link_id)]] }
+      { inline_keyboard: choices("save", link_id, test_minutes: test_minutes) + [CheckButtons.row(link_id), [delete_link(link_id)]] }
     end
 
     # Under a "Saved" message after a choice. due: the date, or nil without a revisit.
     def for_saved(link_id, due = nil)
       label = due ? Texts["revisit_buttons.day", date: due.strftime(Texts["dates.short"])] : Texts["revisit_buttons.no_day"]
-      { inline_keyboard: [[button(label, "open", "-", link_id), FixButton.button(link_id), delete_link(link_id)]] }
+      { inline_keyboard: [CheckButtons.row(link_id), [button(label, "open", "-", link_id), delete_link(link_id)]] }
     end
 
     # "✅ 1️⃣" under the unwatched links of older messages, for example "w:<link>:new.u:0:0".

@@ -1,3 +1,4 @@
+require_relative "check_buttons"
 require_relative "delete_buttons"
 require_relative "numbers"
 require_relative "../revisits/revisit_buttons"
@@ -33,7 +34,7 @@ module KalavaraStash
         rows << [seen]
         rows << [RevisitButtons.button(due ? Texts["link_buttons.move"] : Texts["link_buttons.revisit"], "ask", "-", link_id)]
       end
-      rows << [button(Texts["link_buttons.delete"], "d", link_id, page)] if own
+      rows.push(CheckButtons.row(link_id), [button(Texts["link_buttons.delete"], "d", link_id, page)]) if own
       rows << [back(page)]
     end
 

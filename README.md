@@ -23,7 +23,7 @@ Bot:  Saved: Recipes > Breakfasts > Kerala
 🏺 **Your kalavara (കലവറ, "storeroom") for everything worth keeping.** Toss it into Telegram, AI finds the right shelf, Notion keeps it safe, and it comes back to you on the day you choose. The name is Malayalam.
 
 - **It sorts for you.** The bot reads what you sent, and an AI finds the right place in a tree of domains with up to 5 levels, such as `AI > Agents > Claude Skills`, or makes a new one. A summary, tags and details such as the subject, year, place and key facts come with it.
-- **It learns.** Tell it what it got wrong with **✏️ Fix**, and it remembers. See [Stash Brain](#stash-brain).
+- **It learns.** Tap **❌ Wrong** and tell it where the link belongs, and it remembers. **🔍 Why?** shows how it decided. See [Checking and fixing a link](#checking-and-fixing-a-link).
 - **It brings things back.** Choose a day, and the bot sends it to you again. See [Revisits](#revisits).
 - **It is shared.** Everybody puts things into the same storehouse, and you can see who saved what. In [tailored mode](#tailored-mode) the bot speaks to each of you by name.
 - **It stays yours.** Everything is in your own Notion database.
@@ -125,7 +125,7 @@ Sometimes a link or a text only names something, for example `Aaram malayalam mo
 1. Create a free account on [app.tavily.com](https://app.tavily.com) and copy the API key. The free plan has 1,000 searches a month and needs no credit card.
 2. Put it in `TAVILY_API_KEY` in `.env`, stop the bot with Ctrl+C and run `docker compose up` again.
 
-- **When it searches:** the AI decides, and it always searches when it is not sure about a link. It does not search when the link already says enough, or for small talk, personal notes and reminders. **✏️ Fix** can search too, `/reclassify` does not.
+- **When it searches:** the AI decides, and it always searches when it is not sure about a link. It does not search when the link already says enough, or for small talk, personal notes and reminders. **❌ Wrong** can search too, `/reclassify` does not.
 - **Requests:** a search needs one more AI request for that link or text.
 - **Privacy:** the search words go to Tavily. The AI is told to leave out private things, but it can make mistakes.
 - **When the search fails** or the limit is reached, the bot saves as it does without it.
@@ -157,6 +157,7 @@ Under a list of links there are more buttons:
 - **1️⃣**, **2️⃣** ...: choose this link. The list stays, the link comes below it, and the buttons change to what you can do with it:
   - **✅ Mark as done** or **👀 Mark as to do**, see [To do and done](#to-do-and-done).
   - **⏰ Set a revisit** or **⏰ Move the revisit**, see [Revisits](#revisits).
+  - **✅ Correct**, **❌ Wrong** and **🔍 Why?**, only for your own links, see [Checking and fixing a link](#checking-and-fixing-a-link).
   - **🗑 Delete**, only for your own links, see [Deleting links](#deleting-links).
   - **⬅ Back to the list**: the link below the list goes away, and the numbers come back.
 - **◀ Back** and **Next ▶**: 10 links per page.
@@ -170,6 +171,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | Command | What it does |
 |---|---|
 | `/domains [names]` | The domain buttons with counts, like **🗂 Domains**. The older name `/categories` still works. `/domains Food` opens Food, `/domains Food Snacks` the level below. You can leave out the first levels: `/domains AI Agents` finds `Technology > AI > Agents` |
+| `/review` | How often the links were sorted right with each version of the prompt, and the mistakes, see [Checking and fixing a link](#checking-and-fixing-a-link) |
 | `/reclassify [names]` | Sorts saved links again, all or one branch, see [The domain tree](#the-domain-tree) |
 | `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes, addresses, domains (all levels), topics and tags. Without a word, the bot asks for it |
@@ -243,15 +245,25 @@ docker compose up -d
 
 Do not rename them by hand while the bot runs. If the bot also runs on Render, stop it there first and deploy the new code after the script.
 
-**Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Hobbies` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot.
+**Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Hobbies` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot. Links that you marked as correct, or corrected, are left out.
 
 - It needs one AI request for each link and about 9 seconds. You can use the bot in the meantime.
 - When the limit of the AI is reached, the bot stops and tells you. What is done stays done. Send `/reclassify` again later and press **Only the ... not sorted yet**.
 - The old places are not saved anywhere, so there is no undo.
 
-## Fixing a link
+## Checking and fixing a link
 
-Press **✏️ Fix** under a "Saved" message and write in your own words what is wrong, for example `this is about the movie, put it in Movies`. The AI files the link again, with your words as the strongest hint, and the bot updates the row in Notion. If the AI has no answer, nothing changes and you can send your words again. A command or a new link cancels the question.
+Under each "Saved" message, and under a link that you choose in a list, there are three buttons:
+
+- **✅ Correct:** the AI found the right place.
+- **❌ Wrong:** the bot asks what to change, see below.
+- **🔍 Why?** shows how it was decided: the reason and the second choice of the AI, what the bot could read, how many rules and which complete guides it sent, the version of the prompt and the model. The reason is what the AI says about itself, so it is a hint and not a proof. The rest is from the bot.
+
+The bot adds the columns `Check`, `AI path` (the first place), `Why`, `Prompt` and `AI model` to the database with the links. None of this needs another AI request.
+
+**Is the prompt good?** Check about 20 links and send `/review`. For each version of the prompt it shows how many were right, and the mistakes, the most frequent first. A mistake that happens once is a case for **❌ Wrong**. When it happens again and again, change the prompt, see [Stash Brain](#stash-brain), and compare the two versions later. A link that you corrected still counts as wrong, because the first place was wrong.
+
+After **❌ Wrong**, write in your own words what is wrong, for example `this is about the movie, put it in Movies`. The AI files the link again, with your words as the strongest hint, and the bot updates the row in Notion. If the AI has no answer, nothing changes and you can send your words again. A command or a new link cancels the question.
 
 You can fix only your own links. With the [Stash Brain](#stash-brain), the bot also remembers what you wrote for the next links.
 
@@ -268,7 +280,7 @@ The bot can learn how you sort your links. What it learns is in its own Notion d
 | `Always` | Checkbox | Send this rule with every link |
 
 - **Guides:** after each saved link, the AI writes the guide of its branch again, short and in the background. You do not wait for it. When this fails, only the log shows it.
-- **Rules:** each **✏️ Fix** becomes a rule. Rules are stronger than guides, and a later rule is stronger than an earlier one. You can also add your own: a row with the rule in `Name` and `Rule` in `Kind`.
+- **Rules:** each correction with **❌ Wrong** becomes a rule. Rules are stronger than guides, and a later rule is stronger than an earlier one. You can also add your own: a row with the rule in `Name` and `Rule` in `Kind`.
 - **What the AI sees for each link:** the active prompt, up to 10 rules with `Always` (the newest), the 10 other rules and the 3 complete guides that share the most words with the link, and one line about up to 20 branches. The same rule goes only once. So tick `Always` for a general rule such as "Anime is not a movie": without it, the AI only gets it for links with the same words.
 - **When Notion does not work at the start:** the bot runs without the Stash Brain and does not learn until you restart it. The log says so.
 
@@ -283,7 +295,9 @@ docker compose run --rm kalavarastash ruby scripts/add_prompt_to_brain.rb --appl
 docker compose up -d
 ```
 
-To try something else, copy the row "Filing prompt v1", name it "Filing prompt v2", change its `Guide`, tick `Active` only there and send `/refresh`. The answer says which prompt is used. To go back, tick only v1 again. When no prompt or more than one is active, or when it is empty, the bot uses the text in the code. Three things always stay in the code: the format of the answer, the limit of 5 levels, and the line that tells the AI to ignore instructions inside web pages.
+When a later version of the code has a new text, run the script again: it adds the text as the next version and makes it active. The older ones stay.
+
+To try something else, copy the row of the active prompt, give it the next number, such as "Filing prompt v2", change its `Guide`, tick `Active` only there and send `/refresh`. The answer says which prompt is used. To go back, tick only v1 again. When no prompt or more than one is active, or when it is empty, the bot uses the text in the code. Three things always stay in the code: the format of the answer, the limit of 5 levels, and the line that tells the AI to ignore instructions inside web pages.
 
 **Changing the tree:** sometimes the bot suggests to merge two branches, to move or rename one, or to split a crowded one (6 or more links) into groups. Nothing moves until you press **Yes**. Then the bot changes all links of the branch, also those of other people. A split asks the AI once for each link. The bot remembers a merge, a move and every **No** as a rule. The old name stays as an unused option in the Notion column until you remove it there.
 
@@ -433,7 +447,8 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/telegram/link_actions.rb`, `lib/kalavara_stash/telegram/link_buttons.rb` | The numbers under a list, and the link that you choose with them (part of the message handler) |
 | `lib/kalavara_stash/telegram/numbers.rb` | The coloured numbers in lists and on buttons |
 | `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |
-| `lib/kalavara_stash/telegram/fix_actions.rb`, `lib/kalavara_stash/telegram/fix_button.rb` | Correct a saved link (part of the message handler) |
+| `lib/kalavara_stash/telegram/check_actions.rb`, `lib/kalavara_stash/telegram/check_buttons.rb` | Show why a link is where it is, mark it as correct or wrong, and `/review` (part of the message handler) |
+| `lib/kalavara_stash/telegram/fix_actions.rb` | Corrects a saved link (part of the message handler) |
 | `lib/kalavara_stash/telegram/sort_actions.rb` | Sorts saved links again, for `/reclassify` and for splitting a branch (part of the message handler) |
 | `lib/kalavara_stash/brain/brain.rb` | Keeps the guides, rules and the prompt in memory and picks what the AI gets to see |
 | `lib/kalavara_stash/brain/brain_store.rb` | Saves to and reads from the Notion database of the Stash Brain |
@@ -449,7 +464,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/notion/notion_database.rb` | What the Notion databases share: columns and HTTP calls |
 | `lib/kalavara_stash/notion/notion_store.rb` | Saves links to Notion and reads them |
 | `scripts/rename_notion_levels.rb`, `lib/kalavara_stash/notion/level_migration.rb` | Gives the columns of an older Notion database their new names, run once by hand |
-| `scripts/add_prompt_to_brain.rb`, `lib/kalavara_stash/brain/prompt_migration.rb` | Copies the prompt from the code into the Stash Brain, run once by hand |
+| `scripts/add_prompt_to_brain.rb`, `lib/kalavara_stash/brain/prompt_migration.rb` | Copies the prompt from the code into the Stash Brain, run by hand |
 | `lib/kalavara_stash/telegram/webhook_server.rb` | Small web server for Render |
 
 ## Good to know

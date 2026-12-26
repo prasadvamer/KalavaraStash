@@ -268,7 +268,7 @@ module KalavaraStash
       assert_nil saved[:url]
       assert_equal [["Recipes", "Break Fast"], "Text", "Test", FRIEND], saved.values_at(:path, :platform, :saved_by, :saved_by_id)
       assert_equal "Saved: Recipes > Break Fast\nHow to make appam.", @api.last_text
-      assert_equal ["fix:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
+      assert_equal ["ok:#{PLAIN_ID}", "fix:#{PLAIN_ID}", "why:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
       assert_empty @http.requests
       info = @categorizer.calls.first[:info]
       assert_equal ["Text", "Try cardamom\nin the  coffee", nil], info.to_h.values_at(:platform, :text, :url)
@@ -396,7 +396,7 @@ module KalavaraStash
 
     def test_delete_button_asks_and_yes_deletes
       @handler.handle(incoming("https://example.com/a"))
-      assert_equal ["fix:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
+      assert_equal ["ok:#{PLAIN_ID}", "fix:#{PLAIN_ID}", "why:#{PLAIN_ID}", "ask:#{PLAIN_ID}"], button_data(@api.sent.last)
 
       @store.items = [item("Appam", OWNER)]
       press("ask:#{PLAIN_ID}")
@@ -656,7 +656,7 @@ module KalavaraStash
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai delete domains done help myid recent reclassify refresh revisits search start todo], names.sort
+      assert_equal %w[ai delete domains done help myid recent reclassify refresh review revisits search start todo], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")
@@ -855,7 +855,7 @@ module KalavaraStash
       [DeleteButtons.for_saved(PAGE_ID), DeleteButtons.confirm(PAGE_ID)].each do |markup|
         button_data({ reply_markup: markup }).each do |data|
           assert_operator data.bytesize, :<=, 64
-          assert_equal PLAIN_ID, FixButton.parse(data) || DeleteButtons.parse(data).last
+          assert_equal PLAIN_ID, CheckButtons.parse(data)&.last || DeleteButtons.parse(data).last
         end
       end
       ["", nil, "yes:", "yes:#{PLAIN_ID}0", "drop:#{PLAIN_ID}"].each { |data| assert_nil DeleteButtons.parse(data) }
