@@ -11,6 +11,7 @@ module KalavaraStash
     TODAY = Date.new(2026, 12, 14) # a Monday
     LINK = "0123abcd-0123-abcd-0123-abcd0123abcd".freeze
     PLAIN_LINK = LINK.delete("-").freeze
+    LINE = Texts["lists.separator"]
     REVISIT = "0000000000000000000000000000000f".freeze
 
     class FakeApi
@@ -86,17 +87,23 @@ module KalavaraStash
                       ))
     end
 
-    def press(data, from: ME, text: "Saved: x")
+    def press(data, from: ME, text: "Saved: x", reply_markup: nil)
       assert_operator data.bytesize, :<=, 64
       @handler.handle(Telegram::Bot::Types::CallbackQuery.new(
                         id: "1", chat_instance: "1", data: data, from: { id: from, is_bot: false, first_name: "Test" },
-                        message: { message_id: 7, date: 0, chat: { id: from, type: "private" }, text: text }
+                        message: { message_id: 7, date: 0, chat: { id: from, type: "private" }, text: text, reply_markup: reply_markup }.compact
                       ))
     end
 
     def buttons(message) = message.dig(:reply_markup, :inline_keyboard).to_a.flatten.to_h { |button| [button[:text], button[:callback_data]] }
 
     def last_text = @api.sent.last[:text]
+
+    # Presses the button with this label under the last message.
+    def tap(label, messages = @api.sent)
+      message = messages.last
+      press(buttons(message).fetch(label), text: message[:text], reply_markup: message[:reply_markup])
+    end
 
     def save_link(from: ME)
       say("https://example.com/a", from: from)
@@ -252,10 +259,10 @@ module KalavaraStash
     def test_revisit_the_link_of_somebody_else
       press(save_link(from: FRIEND)["3 days"], from: FRIEND)
       say("/recent")
-      assert_includes buttons(@api.sent.last), "📌 1️⃣"
-      refute_includes buttons(@api.sent.last), "🗑 1️⃣"
+      tap("1️⃣")
+      assert_equal ["✅ Mark as watched", "⏰ Set a revisit", "⬅ Back to the list"], buttons(@api.edited.last).keys # no 🗑
 
-      press(buttons(@api.sent.last)["📌 1️⃣"])
+      tap("⏰ Set a revisit", @api.edited)
       assert_equal "When do you want to revisit \"Appam\"?", last_text
       press(buttons(@api.sent.last)["1 week"])
       assert_equal [[FRIEND, "2026-12-17", "Pending"], [ME, "2026-12-21", "Pending"]], dues
@@ -267,7 +274,154 @@ module KalavaraStash
     def test_own_links_in_a_list
       save_link
       say("/recent")
-      assert_includes buttons(@api.sent.last), "⏰ 1️⃣"
+      tap("1️⃣")
+      assert_equal "#{last_text}\n\n#{LINE}\n👉 1️⃣ Appam", @api.edited.last[:text]
+      assert_equal ["✅ Mark as watched", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      list = @api.sent.last
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal list.values_at(:text, :reply_markup), @api.edited.last.values_at(:text, :reply_markup)
+    end
+
+    # --- The page of a link ---
+
+    def test_watched_and_unwatched_again
+      press(save_link["1 week"])
+      @revisits.add("e" * 32, chat_id: FRIEND, due: TODAY, link_id: LINK, status: "Done")
+      say("/recent")
+      tap("1️⃣")
+      assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n⏰ Mon 21 Dec 2026")
+      assert_includes buttons(@api.edited.last), "⏰ Move the revisit"
+
+      tap("✅ Mark as watched", @api.edited)
+      assert_equal %w[Done Done], @revisits.rows.map(&:status)
+      assert @api.edited.last[:text].end_with?("👉 1️⃣ Appam\n✅ Watched")
+      assert_equal 1, @api.edited.last[:text].scan(LINE).size # the old one was replaced
+      assert_equal ["👀 Mark as unwatched", "⏰ Set a revisit", "🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+
+      tap("👀 Mark as unwatched", @api.edited)
+      assert_equal [[FRIEND, "2026-12-14", "Done"]], dues # the one of my friend stays
+      assert_includes buttons(@api.edited.last), "✅ Mark as watched"
+    end
+
+    def test_unwatched_keeps_a_revisit_that_is_still_to_come
+      press(save_link["1 week"])
+      say("/recent")
+      press(buttons(@api.sent.last)["1️⃣"].sub("i:", "u:")) # an old page
+      assert_equal [[ME, "2026-12-21", "Pending"]], dues
+    end
+
+    # Notion may need a moment until it knows.
+    def test_the_page_shows_what_was_just_chosen
+      save_link
+      say("/recent")
+      tap("1️⃣")
+      def @revisits.for_link(*) = []
+      tap("✅ Mark as watched", @api.edited)
+      assert_includes buttons(@api.edited.last), "👀 Mark as unwatched"
+    end
+
+    def test_delete_in_the_same_message
+      save_link
+      say("/recent")
+      tap("1️⃣")
+      link = @api.edited.last
+      tap("🗑 Delete", @api.edited)
+      assert_equal "#{last_text}\n\n#{LINE}\n👉 1️⃣ Appam\nDelete \"Appam\"?", @api.edited.last[:text]
+      question = @api.edited.last
+      tap("No", @api.edited)
+      assert_equal link, @api.edited.last
+      assert_equal 1, @store.items.size
+
+      press(buttons(question)["Yes, delete"], text: question[:text])
+      assert_empty @store.items
+      assert last_text.start_with?('Deleted "Appam".')
+      assert_equal "Latest links (everyone): nothing found.", @api.edited.last[:text]
+    end
+
+    def test_only_the_saver_can_delete
+      save_link
+      say("/recent")
+      data = buttons(@api.sent.last)["1️⃣"]
+      %w[d: y:].each do |action|
+        press(data.sub("i:", action), from: FRIEND)
+        assert last_text.start_with?("Only Test can delete this link."), action
+      end
+      assert_equal 1, @store.items.size
+      assert_empty @api.edited
+    end
+
+    def test_deleting_the_last_link_of_a_branch_shows_the_categories
+      save_link
+      def @store.in_branch(*, **) = @items
+      say("/categories Recipes Breakfast")
+      tap("1️⃣")
+      tap("🗑 Delete", @api.edited)
+      tap("Yes, delete", @api.edited)
+      assert_equal "Nothing saved yet. Send me a link or a text!", @api.edited.last[:text]
+    end
+
+    def test_a_deleted_link_behind_a_number
+      save_link
+      say("/recent")
+      @store.items.clear
+      tap("1️⃣")
+      assert_equal "This link is already deleted.", last_text
+    end
+
+    def test_back_to_a_search
+      save_link
+      def @store.search(word, **) = @items.select { |item| item.title.include?(word) }
+      say("/search Appam")
+      list = @api.sent.last
+      tap("1️⃣")
+      tap("🗑 Delete", @api.edited)
+      tap("No", @api.edited)
+      @handler = new_handler(@revisits) # after a restart
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal list[:text].sub("— Test", "— User 1"), @api.edited.last[:text] # the name is only in memory
+    end
+
+    def test_the_list_does_not_change_when_a_new_link_comes
+      save_link
+      say("/recent")
+      list = last_text
+      @store.items.unshift(NotionStore::Item.new(id: "f" * 32, title: "New", url: "https://example.com", path: ["Movies"], saved_by_id: ME))
+      tap("1️⃣")
+      assert_equal "#{list}\n\n#{LINE}\n👉 1️⃣ Appam", @api.edited.last[:text]
+    end
+
+    def test_a_message_without_text
+      save_link
+      say("/recent")
+      press(buttons(@api.sent.last)["1️⃣"], text: nil)
+      assert_equal "👉 Appam — Test\nRecipes > Breakfast\nhttps://example.com/a", @api.edited.last[:text]
+      assert_includes buttons(@api.edited.last), "⬅ Back to the list"
+    end
+
+    def test_a_list_that_is_too_long_leaves_only_its_first_line
+      save_link
+      @store.items.first.url = "https://example.com/#{'a' * 1920}"
+      @store.items << @store.items.first.dup # together almost 4000 characters
+      say("/recent")
+      tap("1️⃣")
+      assert @api.edited.last[:text].start_with?("Latest links (everyone)\n\n#{LINE}\n👉 Appam — Test\nRecipes > Breakfast\nhttps://example.com/")
+      assert_equal 1, @api.sent.size - 1 # still the same message
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal last_text, @api.edited.last[:text]
+    end
+
+    def test_back_to_page_2
+      @store.items = (1..11).map do |number|
+        NotionStore::Item.new(id: format("%032x", number), title: "Link #{number}", url: "https://example.com", path: ["Movies"], saved_by_id: ME)
+      end
+      def @store.latest(offset:, limit:, **) = @items.drop(offset).first(limit)
+      say("/recent")
+      tap("Next ▶")
+      page = @api.edited.last
+      tap("1️⃣1️⃣", @api.edited)
+      assert @api.edited.last[:text].start_with?("#{page[:text]}\n\n#{LINE}\n👉 1️⃣1️⃣ Link 11")
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal page, @api.edited.last
     end
 
     def test_only_the_saver_uses_the_buttons_under_saved
@@ -345,15 +499,46 @@ module KalavaraStash
       assert_equal ["1️⃣ Appam\n⏰ Mon 14 Dec 2026\nhttps://example.com", "2️⃣ Old tool\n⏰ Tue 15 Dec 2026\n(this link was deleted)"],
                    last_text.split("\n\n").drop(1)
       assert_equal last_text, (say("/reminders"); last_text) # the old name still works
-      list = buttons(@api.sent.last)
-      assert_equal ["✅ 1️⃣", "⏰ 1️⃣", "✅ 2️⃣", "⏰ 2️⃣"], list.keys
+      assert_equal ["1️⃣", "2️⃣"], buttons(@api.sent.last).keys
+      list = @api.sent.last
 
-      press(list["✅ 1️⃣"])
+      tap("1️⃣")
+      assert_equal "#{list[:text]}\n\n#{LINE}\n👉 1️⃣ Appam\n⏰ Mon 14 Dec 2026", @api.edited.last[:text]
+      tap("⬅ Back to the list", @api.edited)
+      assert_equal list[:text], @api.edited.last[:text]
+      tap("1️⃣", @api.edited)
+      tap("✅ Mark as watched", @api.edited)
       assert_equal "Done", @revisits.rows.first.status
+      tap("⬅ Back to the list", @api.edited)
       assert_includes @api.edited.last[:text], "1️⃣ Old tool"
-      press(list["⏰ 1️⃣"])
+
+      # The link of this one is gone.
+      tap("1️⃣", @api.edited)
+      assert @api.edited.last[:text].end_with?("\n\n#{LINE}\n👉 1️⃣ Old tool\n⏰ Tue 15 Dec 2026")
+      assert_equal 2, @api.edited.last[:text].scan("Old tool").size # the list is still there
+      assert_equal ["✅ Done", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      tap("✅ Done", @api.edited)
+      assert_equal "You have no links to revisit.", @api.edited.last[:text]
+    end
+
+    def test_old_buttons_of_the_list
+      due_revisit
+      press("r:tick:-:#{REVISIT}")
+      assert_equal "Done", @revisits.rows.first.status
+      assert_equal "You have no links to revisit.", @api.edited.last[:text]
+      press("r:ask:-:#{PLAIN_LINK}")
       press(buttons(@api.sent.last)["3 days"])
       assert_equal [ME, "2026-12-17", "Pending"], dues.first
+    end
+
+    def test_deleting_from_the_list
+      due_revisit
+      say("/revisits")
+      tap("1️⃣")
+      tap("🗑 Delete", @api.edited)
+      tap("Yes, delete", @api.edited)
+      assert_empty @store.items
+      assert_equal "You have no links to revisit.", @api.edited.last[:text]
     end
 
     def test_pages_of_the_list
@@ -391,30 +576,33 @@ module KalavaraStash
       buttons(@api.sent.last)
     end
 
+    # The buttons "✅ 1️⃣" under older messages
+    def old_tick = "w#{unwatched_list['1️⃣'].delete_prefix('i')}"
+
     def test_tick_marks_a_link_without_a_revisit
       save_link
-      press(unwatched_list["✅ 1️⃣"])
+      press(old_tick)
       assert_equal [[LINK, ME, nil, "Done", "Appam"]], @revisits.rows.map { |row| row.to_h.values_at(:link_id, :chat_id, :due, :status, :title) }
       assert_equal 7, @api.edited.last[:message_id]
       assert_includes @api.edited.last[:text], "Recipes > Breakfast (everyone): nothing found."
       assert_includes buttons(@api.edited.last), "✅ Watched (1)"
-      assert_includes unwatched_list(from: FRIEND), "✅ 1️⃣" # only for me
+      assert_includes unwatched_list(from: FRIEND), "1️⃣" # only for me
 
       # A new revisit brings it back.
       press("r:pick:3d:#{PLAIN_LINK}")
       assert_equal [[ME, "2026-12-17", "Pending"]], dues
-      assert_includes unwatched_list, "✅ 1️⃣"
+      assert_includes unwatched_list, "1️⃣"
     end
 
     def test_tick_finishes_a_revisit_that_is_still_to_come
       press(save_link["1 week"])
-      press(unwatched_list["✅ 1️⃣"])
+      press(old_tick)
       assert_equal [[ME, "2026-12-21", "Done"]], dues
     end
 
     def test_tick_for_a_deleted_link_or_without_revisits
       save_link
-      tick = unwatched_list["✅ 1️⃣"]
+      tick = old_tick
       @store.items.clear
       press(tick)
       assert_equal "This link is already deleted.", last_text
@@ -432,7 +620,11 @@ module KalavaraStash
       assert_equal ["✏️ Fix", "🗑 Delete"], buttons(@api.sent.last).keys
       assert_equal "revisit 3d", @store.saved.first[:note]
       say("/recent")
-      assert_equal ["🗑 1️⃣"], buttons(@api.sent.last).keys.grep(/🗑|⏰|📌/)
+      assert_equal ["1️⃣"], buttons(@api.sent.last).keys
+      tap("1️⃣")
+      assert_equal ["🗑 Delete", "⬅ Back to the list"], buttons(@api.edited.last).keys
+      press(buttons(@api.sent.last)["1️⃣"].sub("i:", "m:")) # an old page
+      assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
       %w[/revisits /unwatched /watched].each do |command|
         say(command)
         assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text

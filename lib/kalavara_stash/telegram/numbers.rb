@@ -3,6 +3,7 @@ module KalavaraStash
   # Telegram has no coloured text, so each digit is an emoji.
   module Numbers
     KEYCAP = "️⃣".freeze # turns the digit before it into an emoji
+    EMOJI = /(?:\d#{KEYCAP})+|🔟/
 
     def self.emoji(number)
       number == 10 ? "🔟" : number.to_s.gsub(/\d/) { |digit| digit + KEYCAP }

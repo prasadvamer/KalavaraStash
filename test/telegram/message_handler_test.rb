@@ -455,14 +455,10 @@ module KalavaraStash
       assert_includes @api.last_text, "Reply with /delete"
     end
 
-    def test_lists_have_buttons_only_for_own_links
+    def test_lists_have_a_number_for_every_link
       @store.items = [item("A", FRIEND), item("B", OWNER), item("C", OWNER)]
       @handler.handle(incoming("/recent"))
-      assert_equal ["🗑 2️⃣", "🗑 3️⃣"], inline_labels.grep(/🗑/)
-
-      @store.items = [item("A", FRIEND)]
-      @handler.handle(incoming("/recent"))
-      assert_empty inline_labels.grep(/🗑/)
+      assert_equal ["1️⃣", "2️⃣", "3️⃣"], inline_labels
     end
 
     # --- Buttons instead of commands ---
@@ -690,7 +686,7 @@ module KalavaraStash
         assert start.start_with?("Hi #{name}! 👋\n\nKalavaraStash for Person A & Person B\n")
         assert_includes start, "👤 Person A and 👤 Person B - tap a name to turn their links on or off. With both off, you see both. ● marks your choice."
         assert_includes start, "/search pasta @#{other}\n"
-        assert_includes start, "📌 for the link of #{other}."
+        assert_includes start, "⏰ set a revisit, also for the link of #{other}."
         assert_includes start, "You and #{other} share the same categories."
         refute_match(/everyone|somebody else|PersonB|%\{/i, start)
 
@@ -811,7 +807,7 @@ module KalavaraStash
       assert @api.last_text.start_with?("Hi Person B! 👋\n\nKalavaraStash for Person A, Person B & Person C\n")
       assert_includes @api.last_text, "👥 All of us, 👤 Person A, 👤 Person B or 👤 Person C - whose links you see."
       assert_includes @api.last_text, 'Add "mine", "all" or @Name'
-      assert_includes @api.last_text, "📌 for the link of Person A or Person C."
+      assert_includes @api.last_text, "⏰ set a revisit, also for the link of Person A or Person C."
       assert_includes @api.last_text, "You, Person A and Person C share the same categories."
       refute_match(/everyone|both|somebody else|%\{/i, @api.last_text)
 

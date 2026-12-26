@@ -1,6 +1,5 @@
 require_relative "../telegram/delete_buttons"
 require_relative "../telegram/fix_button"
-require_relative "../telegram/numbers"
 require_relative "../texts"
 
 module KalavaraStash
@@ -34,26 +33,8 @@ module KalavaraStash
       { inline_keyboard: [[button(label, "open", "-", link_id), FixButton.button(link_id), delete_link(link_id)]] }
     end
 
-    # Rows of "⏰ 1️⃣" (own link) and "📌 2️⃣" (for the link of somebody else).
-    # items: [[item, number in the list], ...]
-    def rows_for_list(items, viewer)
-      items.map do |item, number|
-        label = item.saved_by_id == viewer ? "list_buttons.revisit" : "list_buttons.revisit_other"
-        button(Texts[label, number: Numbers.emoji(number)], "ask", "-", item.id)
-      end.each_slice(5).to_a
-    end
-
-    # Rows of "✅ 1️⃣" under the unwatched links. page: the data of the button that opens
-    # the same page again, for example "list:1a2b3c4d.u:222:1".
-    # Both must fit into 64 bytes, so the id is written in base64 (22 characters, not 32).
-    def rows_for_unwatched(items, page)
-      items.map do |item, number|
-        id = [[DeleteButtons.plain(item.id)].pack("H*")].pack("m0").tr("+/", "-_").delete("=")
-        { text: Texts["list_buttons.done", number: Numbers.emoji(number)], callback_data: "w:#{id}:#{page}" }
-      end.each_slice(5).to_a
-    end
-
-    # [link id, page], or nil if it is not a button from #rows_for_unwatched.
+    # "✅ 1️⃣" under the unwatched links of older messages, for example "w:<link>:new.u:0:0".
+    # Returns [link id, page], or nil if it is not such a button.
     def parse_unwatched(data)
       id, page = data.to_s.match(/\Aw:([\w-]{22}):((?:new|list|only)\b.+)\z/)&.captures
       [id.tr("-_", "+/").unpack1("m").unpack1("H*"), page] if id
@@ -70,12 +51,9 @@ module KalavaraStash
                           [button(Texts["revisit_buttons.back"], "back", "-", revisit_id)]] }
     end
 
-    # "✅ 1️⃣" and "⏰ 1️⃣" for each line of /revisits
-    def rows_for_revisits(numbered)
-      numbered.map do |revisit, number|
-        [button(Texts["list_buttons.done", number: Numbers.emoji(number)], "tick", "-", revisit.id),
-         (button(Texts["list_buttons.revisit", number: Numbers.emoji(number)], "ask", "-", revisit.link_id) if revisit.link_id)].compact
-      end.each_slice(3).map(&:flatten)
+    # The page of one revisit whose link was deleted. page: the page of /revisits
+    def for_deleted_link(revisit_id, page)
+      [[button(Texts["revisit_buttons.done"], "tick", "-", revisit_id)], [page(Texts["link_buttons.back"], page)]]
     end
 
     def page(label, number) = { text: label, callback_data: "r:page:#{number}:-" }

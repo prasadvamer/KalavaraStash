@@ -96,7 +96,7 @@ The buttons at the bottom change too, instead of **👥 All** and **👤 Mine**:
 - **Two people:** one button for each name. A ● on both names means that you see the links of both, and that is how it starts. Tap a name to turn the links of that person off, and tap it again to turn them on. When you turn off the last one, you see both again.
 - **More people:** one button for each name, and **👥 All of us**.
 
-The names under a list work in the same way, with a ✓. In commands, `both` means the same as `all`.
+In commands, `both` means the same as `all`.
 
 ## Choosing the AI
 
@@ -148,9 +148,11 @@ You do not need to remember any command. Send `/start` once, and these buttons s
 
 Under a list of links there are more buttons:
 
-- **👥 All** and the names: show the links of one person. They appear when more than one person uses the bot.
-- **🗑 1️⃣**, **🗑 2️⃣** ...: delete your own links, see [Deleting links](#deleting-links).
-- **⏰ 1️⃣** and **📌 2️⃣** ...: set a revisit, see [Revisits](#revisits).
+- **1️⃣**, **2️⃣** ...: choose this link. The list stays, the link comes below it, and the buttons change to what you can do with it:
+  - **✅ Mark as watched** or **👀 Mark as unwatched**, see [Unwatched and watched](#unwatched-and-watched).
+  - **⏰ Set a revisit** or **⏰ Move the revisit**, see [Revisits](#revisits).
+  - **🗑 Delete**, only for your own links, see [Deleting links](#deleting-links).
+  - **⬅ Back to the list**: the link below the list goes away, and the numbers come back.
 - **👀 Unwatched** and **✅ Watched**: show only one group, see [Unwatched and watched](#unwatched-and-watched). These are also on the category pages.
 - **◀ Back** and **Next ▶**: 10 links per page.
 
@@ -166,7 +168,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/reclassify [names]` | Sorts saved links again, all or one branch, see [The category tree](#the-category-tree) |
 | `/recent` | The latest links, like **🕒 Recent** |
 | `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
-| `/revisits` | The links you want to revisit, with buttons for done (✅) and move (⏰) |
+| `/revisits` | The links you want to revisit, the next one first. Tap a number to mark it as watched or to move it |
 | `/unwatched [names]` | The categories with only the links you did not mark as done. `/unwatched Movies` opens one category |
 | `/watched [names]` | The same for the links you marked as done |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
@@ -198,10 +200,10 @@ Capital letters do not matter. These words are never part of the search, so `/se
 
 There are two ways. Both ask "Yes" or "No" first.
 
-- Press **🗑 Delete** under a "Saved" message, or **🗑 1️⃣**, **🗑 2️⃣** ... under every list of links. The numbers are the numbers in the list.
-- Reply to a "Saved" message with `/delete`. This works for links that were saved since the bot has this function. For older ones use the buttons under a list.
+- Press **🗑 Delete** under a "Saved" message, or tap the number of the link under a list and then **🗑 Delete**.
+- Reply to a "Saved" message with `/delete`. This works for links that were saved since the bot has this function. For older ones use the numbers under a list.
 
-Everyone can delete only their own links, also the owner of the bot. Lists show buttons only for your own links.
+Everyone can delete only their own links, also the owner of the bot. The button is there only for your own links.
 
 A deleted link moves to the Trash in Notion, where you can restore it for 30 days. Send `/refresh` to the bot after you restore one, so that its category is counted again.
 
@@ -259,7 +261,7 @@ Saving something is only half of it. The bot sends it to you again on a day you 
 
 - Press **3 days**, **Friday**, **1 week** or **1 month** under the "Saved" message. With **Custom**, you send a date such as `5 days`, `next Monday`, `24 Dec` or `2026-12-24`. **No revisit** sets none. Later, the **⏰** button there opens the same choices again.
 - Write it next to the link: `https://... revisit 3d` or `https://... revisit in a week`. The word `remind` works too. Without one of these words, the date must be the only text: `https://... in a week`.
-- Under a list of links, press **⏰ 1️⃣** for your own link, or **📌 2️⃣** for the link of somebody else. The link is not copied.
+- Under a list of links, tap the number of a link and then **⏰ Set a revisit**. This also works for the link of somebody else. The link is not copied.
 
 On a Friday, **Friday** means the Friday of the next week.
 
@@ -274,7 +276,7 @@ If the bot was off at 10:00, it sends the revisit as soon as it runs again betwe
 
 ### Unwatched and watched
 
-When you press **✅ Done** for a revisit, that link counts as watched. You can also press **✅ 1️⃣**, **✅ 2️⃣** ... under a list of unwatched links, with or without a revisit. A revisit that was still to come is then done too. Every other link is unwatched: without a revisit, with one that is still to come, and with one that you missed. A new revisit makes a watched link unwatched again.
+When you press **✅ Done** for a revisit, that link counts as watched. You can also tap the number of a link under a list and then **✅ Mark as watched**, with or without a revisit. A revisit that was still to come is then done too. **👀 Mark as unwatched** takes it back. Every other link is unwatched: without a revisit, with one that is still to come, and with one that you missed. A new revisit makes a watched link unwatched again.
 
 Tap **👀 Unwatched** or **✅ Watched** on a category page or under a list. The ✓ marks your choice, and the numbers of the categories then count only these links. The choice stays while you tap through the tree. Tap it again to see all links.
 
@@ -378,6 +380,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/telegram/bottom_keyboard.rb` | The buttons at the bottom of the chat |
 | `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with categories and links, and their buttons |
 | `lib/kalavara_stash/telegram/auto_delete.rb` | Deletes temporary messages after some time |
+| `lib/kalavara_stash/telegram/link_actions.rb`, `lib/kalavara_stash/telegram/link_buttons.rb` | The numbers under a list, and the link that you choose with them (part of the message handler) |
 | `lib/kalavara_stash/telegram/numbers.rb` | The coloured numbers in lists and on buttons |
 | `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |
 | `lib/kalavara_stash/telegram/fix_actions.rb`, `lib/kalavara_stash/telegram/fix_button.rb` | Correct a saved link (part of the message handler) |

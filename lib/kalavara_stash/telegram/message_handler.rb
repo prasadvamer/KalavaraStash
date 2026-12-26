@@ -5,6 +5,7 @@ require_relative "browser"
 require_relative "../categorizer/categorizer"
 require_relative "delete_buttons"
 require_relative "fix_actions"
+require_relative "link_actions"
 require_relative "../links/link_extractor"
 require_relative "../links/plain_text"
 require_relative "../log"
@@ -23,6 +24,7 @@ module KalavaraStash
   class MessageHandler
     include RevisitActions
     include FixActions
+    include LinkActions
     include BrainActions
     include SortActions
 
@@ -413,7 +415,10 @@ module KalavaraStash
       chat_id = query.message.chat.id
       message_id = query.message.message_id
       @auto_delete&.restart(chat_id, message_id)
-      return if query.data == "none" # the person who is already selected
+      return if query.data == "none" # an old button for the person who was already selected
+
+      list_button = LinkButtons.parse(query.data)
+      return press_list_button(query, *list_button) if list_button
 
       revisit_button = RevisitButtons.parse(query.data)
       return press_revisit_button(query, *revisit_button) if revisit_button
@@ -440,9 +445,7 @@ module KalavaraStash
     end
 
     def open_page(chat_id, query)
-      # Telegram sends very old messages without their text.
-      text = query.message.text if query.message.respond_to?(:text)
-      view = @browser.open(query.data, viewer: query.from.id, text: text)
+      view = @browser.open(query.data, viewer: query.from.id, text: message_text(query))
       view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu, temporary: :error)
     end
 
@@ -470,10 +473,15 @@ module KalavaraStash
       return edit(chat_id, message_id, Texts["delete.already_deleted"], temporary: :error) unless item
       return reply(chat_id, not_yours(item), temporary: :error) unless item.saved_by_id == user_id
 
+      trash_link(user_id, item)
+      edit(chat_id, message_id, Texts["delete.done", title: short_title(item)], temporary: :result)
+    end
+
+    def trash_link(user_id, item)
+      page_id = DeleteButtons.plain(item.id)
       remove_revisit(user_id, page_id) if @revisits # first: Notion hides the relation to a deleted link
       @store.trash(page_id)
       @taxonomy.remove(item.path)
-      edit(chat_id, message_id, Texts["delete.done", title: short_title(item)], temporary: :result)
     end
 
     def not_yours(item) = Texts["delete.not_yours", name: @users.name(item.saved_by_id)]

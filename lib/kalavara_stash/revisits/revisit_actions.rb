@@ -1,4 +1,5 @@
 require_relative "../telegram/browser"
+require_relative "../telegram/link_buttons"
 require_relative "../telegram/numbers"
 require_relative "revisit_buttons"
 require_relative "revisit_dates"
@@ -62,7 +63,7 @@ module KalavaraStash
       end
     end
 
-    # "✅ 1️⃣" under the unwatched links. page: the list to show again, now without this link.
+    # "✅ 1️⃣" under the unwatched links of older messages. page: the list to show again, now without this link.
     def press_watched_button(query, link_id, page)
       chat_id = query.message.chat.id
       return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
@@ -171,6 +172,7 @@ module KalavaraStash
       return reply(chat_id, Texts["revisits.gone"], temporary: :error) unless revisit && revisit.chat_id == query.from.id
 
       case action
+      when "show" then show_revisit_without_link(query, revisit, argument.to_i)
       when "done"
         @revisits.update_status(id, RevisitSchedule::DONE)
         edit(chat_id, message_id, new_heading(query, Texts["revisits.done_heading"], revisit))
@@ -218,20 +220,36 @@ module KalavaraStash
     end
 
     # without: the id of a revisit that was just marked as done
-    def revisits_page(user_id, page: 0, without: nil)
-      all = @revisits.open_for(user_id).reject { |revisit| revisit.id == without }
+    # without_link: the id of a link that was just deleted
+    def revisits_page(user_id, page: 0, without: nil, without_link: nil)
+      all = @revisits.open_for(user_id).reject do |revisit|
+        revisit.id == without || (without_link && revisit.link_id && DeleteButtons.plain(revisit.link_id) == DeleteButtons.plain(without_link))
+      end
       return Browser::View.new(Texts["revisits.empty"], []) if all.empty?
 
+      page = page.clamp(0, (all.size - 1) / REVISITS_PER_PAGE)
       shown = all.each.with_index(1).drop(page * REVISITS_PER_PAGE).first(REVISITS_PER_PAGE)
       pager = []
       pager << RevisitButtons.page(Texts["list_buttons.back"], page - 1) if page.positive?
       pager << RevisitButtons.page(Texts["list_buttons.next"], page + 1) if all.size > (page + 1) * REVISITS_PER_PAGE
-      text = [Texts["revisits.list_heading"], *shown.map { |revisit, number| describe_revisit(revisit, number) }]
-      Browser::View.new(text.join("\n\n"), RevisitButtons.rows_for_revisits(shown) + [pager].reject(&:empty?))
+      shown = shown.map { |revisit, number| [revisit, number, revisit.link_id && @store.find(revisit.link_id)] }
+      text = [Texts["revisits.list_heading"], *shown.map { |line| describe_revisit(*line) }]
+      buttons = shown.map { |revisit, number, item| revisit_number(revisit, number, item, page) }
+      Browser::View.new(text.join("\n\n"), LinkButtons.rows(buttons) + [pager].reject(&:empty?))
     end
 
-    def describe_revisit(revisit, number)
-      item = revisit.link_id && @store.find(revisit.link_id)
+    # Shows the link, or the revisit when the link was deleted.
+    def revisit_number(revisit, number, item, page)
+      label = Numbers.emoji(number)
+      item ? LinkButtons.button(label, "i", item.id, "r:page:#{page}:-") : RevisitButtons.button(label, "show", page, revisit.id)
+    end
+
+    def show_revisit_without_link(query, revisit, page)
+      text = selected(query, revisit.title, revisit: revisit.due&.strftime(Texts["dates.long"]))
+      show_under_list(query, text, text, RevisitButtons.for_deleted_link(revisit.id, page))
+    end
+
+    def describe_revisit(revisit, number, item)
       Texts["revisits.list_item", number: Numbers.emoji(number), title: revisit.title,
                                   date: revisit.due ? revisit.due.strftime(Texts["dates.long"]) : Texts["revisits.no_date"],
                                   address: item ? item.address : Texts["revisits.deleted_address"]]

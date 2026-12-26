@@ -60,7 +60,7 @@ module KalavaraStash
 
       links = tap(view, "Desserts (1)")
       assert_equal "Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\nRecipes > Desserts\nhttps://example.com", links.text
-      assert_equal [["✓ 👥 All", "PersonA", "PersonB"], ["🗑 1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
+      assert_equal [["1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
 
       assert_includes tap(view, "All (2)").text, "2️⃣ Sambar — PersonB"
       assert_equal view, tap(links, "⬅ Recipes")
@@ -86,8 +86,14 @@ module KalavaraStash
       assert_equal agents, tap(skills, "⬅ Agents")
       assert_equal ai, tap(agents, "⬅ AI")
 
-      mine = tap(tap(ai, "All (3)"), "PersonB")
+      mine = open_for(FRIEND, tap(ai, "All (3)"), "1️⃣") # only the links of PersonB
       assert_equal [["All (1)"], ["Agents (1)"], ["⬅ Technology", "⬅ Categories"]], labels(tap(mine, "⬅ AI"))
+    end
+
+    # The same list, but only with the links of one person.
+    def open_for(person, view, number)
+      data = view.rows.flatten.find { |button| button[:text] == number }[:callback_data]
+      @browser.open(LinkButtons.parse(data).last.sub(":0:", ":#{person}:"), viewer: ME, text: view.text)
     end
 
     def test_buttons_work_after_a_restart
@@ -95,20 +101,23 @@ module KalavaraStash
       assert_includes tap(view, "Travel (1)", browser: new_browser).text, "Travel (everyone)"
     end
 
-    def test_person_buttons
-      view = @browser.links(["Recipes"], user_id: nil, viewer: ME)
-      friend = tap(view, "PersonB")
+    def test_the_chosen_person_stays
+      friend = @browser.links(["Recipes"], user_id: FRIEND, viewer: ME)
       assert_equal "Recipes (only PersonB)", friend.text.lines.first.chomp
       refute_includes friend.text, "Payasam"
-      assert_equal ["👥 All", "PersonA", "✓ PersonB"], labels(friend).first
-      refute_includes labels(friend).flatten, "🗑 1️⃣" # not my link
-      assert_equal "Recipes (only mine)", tap(friend, "PersonA").text.lines.first.chomp
       assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of PersonB
     end
 
-    def test_no_person_buttons_for_a_single_user
-      @users = Users.new(allowed_ids: [ME])
-      refute_includes labels(new_browser.recent(user_id: nil, viewer: ME)).flatten, "👥 All"
+    def test_lists_have_only_numbers_and_no_people
+      views = [@browser.recent(user_id: nil, viewer: ME), @browser.search("a", user_id: nil, viewer: ME)]
+      views.each { |view| assert_equal [["1️⃣", "2️⃣", "3️⃣"]], labels(view) } # also for the links of others
+      assert_equal [["1️⃣", "2️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(@browser.links(["Recipes"], user_id: nil, viewer: ME))
+    end
+
+    def test_old_person_buttons_still_work
+      view = @browser.search("a", user_id: nil, viewer: ME)
+      assert_equal "Results for \"a\" (only PersonB)", @browser.open("find:#{FRIEND}:0", viewer: ME, text: view.text).text.lines.first.chomp
+      assert_equal "Latest links (only mine)", @browser.open("new:#{ME}:0", viewer: ME, text: nil).text.lines.first.chomp
     end
 
     def test_tailored_mode
@@ -119,18 +128,14 @@ module KalavaraStash
 
       view = @browser.search("a", user_id: nil, viewer: ME)
       assert_equal "Results for \"a\" (Person A & Person B)", view.text.lines.first.chomp
-      assert_equal ["✓ Person A", "✓ Person B"], labels(view).first
-
-      only_b = tap(view, "✓ Person A") # turns A off
+      only_b = @browser.search("a", user_id: FRIEND, viewer: ME)
       assert_equal "Results for \"a\" (only Person B)", only_b.text.lines.first.chomp
-      assert_equal ["Person A", "✓ Person B"], labels(only_b).first
-      only_a = tap(view, "✓ Person B")
+      only_a = @browser.search("a", user_id: ME, viewer: ME)
       assert_equal "Results for \"a\" (only mine)", only_a.text.lines.first.chomp
-      assert_equal ["✓ Person A", "Person B"], labels(only_a).first
-      assert_equal view, tap(only_b, "Person A")  # both on
-      assert_equal view, tap(only_b, "✓ Person B") # both off
-      assert_equal view, tap(only_a, "Person B")
-      assert_equal view, @browser.open("find:0:0", viewer: ME, text: view.text) # the older button "👥 Both"
+      [view, only_a, only_b].each do |list| # the older buttons with the names and "👥 Both"
+        assert_equal view, @browser.open("find:0:0", viewer: ME, text: list.text)
+        assert_equal only_b, @browser.open("find:#{FRIEND}:0", viewer: ME, text: list.text)
+      end
     end
 
     def test_tailored_mode_for_three
@@ -138,7 +143,7 @@ module KalavaraStash
                          names: { ME => "Person A", FRIEND => "Person B", 333 => "Person C" })
       view = new_browser.recent(user_id: nil, viewer: ME)
       assert_equal "Latest links (Person A, Person B & Person C)", view.text.lines.first.chomp
-      assert_equal ["✓ 👥 All of us", "Person A", "Person B", "Person C"], labels(view).first
+      assert_equal [["1️⃣", "2️⃣", "3️⃣"]], labels(view)
     end
 
     def test_pages_of_links
@@ -151,7 +156,7 @@ module KalavaraStash
       assert_equal "Latest links (everyone), page 2", second.text.lines.first.chomp
       assert_includes second.text, "1️⃣1️⃣ Link 11 — PersonA"
       assert_includes labels(second), ["◀ Back", "Next ▶"]
-      assert_includes labels(second).flatten, "🗑 2️⃣0️⃣"
+      assert_equal ["1️⃣6️⃣", "1️⃣7️⃣", "1️⃣8️⃣", "1️⃣9️⃣", "2️⃣0️⃣"], labels(second)[1]
 
       third = tap(second, "Next ▶")
       assert_includes labels(third), ["◀ Back"]
@@ -171,9 +176,9 @@ module KalavaraStash
       @store.items = (1..11).map { |number| item("#{word} #{number}", "Recipes", "Desserts", FRIEND) }
       view = tap(@browser.search(word, user_id: nil, viewer: ME), "Next ▶")
       assert_includes view.text, "#{word} 11"
-      view = tap(view, "PersonA")
+      view = @browser.open("find:#{ME}:0", viewer: ME, text: view.text)
       assert_equal "Results for \"#{word}\" (only mine): nothing found.", view.text
-      assert_includes tap(view, "PersonB").text, "#{word} 1"
+      assert_includes @browser.open("find:#{FRIEND}:0", viewer: ME, text: view.text).text, "#{word} 1"
     end
 
     def test_long_names_are_cut_on_buttons
@@ -239,7 +244,7 @@ module KalavaraStash
 
     def test_unwatched_and_the_person_who_saved_it
       with_revisits
-      mine = tap(@browser.recent(user_id: nil, viewer: ME, seen: "u"), "PersonA")
+      mine = @browser.recent(user_id: ME, viewer: ME, seen: "u")
       assert_equal "👀 Unwatched: Latest links (only mine)", mine.text.lines.first.chomp
       assert_equal ["Heat", "Best of 2026", "Appam"], titles(mine)
       # Everyone has their own list: my friend finished only the recipe.
@@ -271,12 +276,26 @@ module KalavaraStash
       assert_equal first, tap(second, "◀ Back")
     end
 
-    def test_tick_buttons_only_under_unwatched_links
+    def test_watched_and_unwatched_lists_have_only_numbers_too
       with_revisits
-      ticks = ->(view) { labels(view).flatten.grep(/\A✅ \d/) }
-      assert_equal ["✅ 1️⃣", "✅ 2️⃣", "✅ 3️⃣", "✅ 4️⃣"], ticks.(@browser.recent(user_id: nil, viewer: ME, seen: "u")) # also for links of others
-      assert_empty ticks.(@browser.recent(user_id: nil, viewer: ME, seen: "w"))
-      assert_empty ticks.(@browser.recent(user_id: nil, viewer: ME))
+      numbers = ->(seen) { labels(@browser.recent(user_id: nil, viewer: ME, seen: seen)).drop(1) } # without 👀 and ✅
+      assert_equal [["1️⃣", "2️⃣", "3️⃣", "4️⃣"], ["⬅ Categories"]], numbers.("u")
+      assert_equal [["1️⃣"], ["⬅ Categories"]], numbers.("w")
+      assert_equal [["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"]], numbers.(nil)
+    end
+
+    # Notion may still find the link that was just deleted.
+    def test_a_link_that_was_just_deleted_is_left_out
+      with_revisits
+      @store.items = (1..11).map { |number| item("Link #{number}", "Movies", nil, ME).tap { |link| link.id = format("%032x", number) } }
+      gone = ->(data, number, text = nil) { @browser.open(data, viewer: ME, text: text, without: format("%032x", number)) }
+      first = gone.("new:0:0", 3)
+      assert_equal ["Link 1", "Link 2", *(4..11).map { |number| "Link #{number}" }], titles(first)
+      refute_includes labels(first).flatten, "Next ▶"
+      # It was alone on page 2, so page 1 comes.
+      ["new:0:1", "new.u:0:1"].each { |data| assert_includes titles(gone.(data, 11)), "Link 10", data }
+      search = @browser.search("Link", user_id: nil, viewer: ME)
+      assert_equal "Results for \"Link\" (everyone)", gone.("find:0:1", 11, search.text).text.lines.first.chomp
     end
 
     def test_a_link_that_was_just_done_leaves_the_list
@@ -289,12 +308,19 @@ module KalavaraStash
       refute_includes labels(view).flatten, "Next ▶"
     end
 
-    def test_tick_button_data
-      link = NotionStore::Item.new(id: "fbffbfff-0123-abcd-0123-abcd0123abcd")
+    def test_number_button_data
+      id = "fbffbfff-0123-abcd-0123-abcd0123abcd"
       page = "list:1a2b3c4d.u:#{9_999_999_999_999_999}:9999" # the longest one
-      data = RevisitButtons.rows_for_unwatched([[link, 1]], page).first.first[:callback_data]
-      assert_operator data.bytesize, :<=, 64
-      assert_equal [link.id.delete("-"), page], RevisitButtons.parse_unwatched(data)
+      buttons = LinkButtons.numbers([[NotionStore::Item.new(id: id), 1]], page) + LinkButtons.confirm_delete(id, page) +
+                [true, false].flat_map { |watched| LinkButtons.actions(id, page, own: true, watched: watched) }
+      buttons.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 }
+      data = buttons.first.first[:callback_data]
+      assert_equal [:open, id.delete("-"), page], LinkButtons.parse(data)
+      ["r:page:12:-", "find:0:0", "only:1a2b3c4d:0:0"].each { |list| assert_equal list, LinkButtons.parse("d:#{'A' * 22}:#{list}")&.last }
+      ["i:abc:#{page}", "i:#{'A' * 22}:else", "x:#{'A' * 22}:#{page}", page, nil].each { |other| assert_nil LinkButtons.parse(other) }
+
+      # The ticks under older messages
+      assert_equal [id.delete("-"), page], RevisitButtons.parse_unwatched("w#{data.delete_prefix('i')}")
       assert_nil RevisitButtons.parse_unwatched("w:abc:#{page}")
       assert_nil RevisitButtons.parse_unwatched(page)
     end

@@ -1,9 +1,7 @@
 require "digest"
-require_relative "bottom_keyboard"
 require_relative "delete_buttons"
+require_relative "link_buttons"
 require_relative "numbers"
-require_relative "scope"
-require_relative "../revisits/revisit_buttons"
 require_relative "../categorizer/taxonomy"
 require_relative "../texts"
 
@@ -46,8 +44,8 @@ module KalavaraStash
     # The page behind a button, or nil when the button is too old.
     # text: the message above the button. The word of a search is only there.
     # done: the id of a link that was just marked as done, for a list of links. Notion may
-    # need a moment until it knows.
-    def open(data, viewer:, text:, done: nil)
+    # need a moment until it knows. without: the same for a link that was just deleted.
+    def open(data, viewer:, text:, done: nil, without: nil)
       page_kind, branch_kind, code, seen, user_id, page = data.to_s.match(BUTTON)&.captures
       return unless user_id
 
@@ -58,16 +56,16 @@ module KalavaraStash
         return unless path
         return branch(path, **pages) if branch_kind == "subs"
 
-        return links(path, only: branch_kind == "only", done: done, **pages)
+        return links(path, only: branch_kind == "only", done: done, without: without, **pages)
       end
 
       case page_kind
       when "cats" then categories(**pages)
-      when "new" then recent(done: done, **pages)
+      when "new" then recent(done: done, without: without, **pages)
       when "find"
         heading = Texts.pattern("lists.heading", last: :whose, title: "lists.search")
         word = text.to_s.match(heading)&.[](:word)
-        search(word, **options) if word
+        search(word, without: without, **options) if word
       end
     end
 
@@ -103,21 +101,21 @@ module KalavaraStash
 
     # --- Links ---
 
-    def recent(user_id:, viewer:, page: 0, seen: nil, done: nil)
-      view = results(Texts["lists.latest"], "new", user_id, viewer, page, seen: seen, done: done) { |options| @store.latest(**options) }
+    def recent(user_id:, viewer:, page: 0, seen: nil, done: nil, without: nil)
+      view = results(Texts["lists.latest"], "new", user_id, viewer, page, seen: seen, done: done, without: without) { |options| @store.latest(**options) }
       view.rows << [back_to_categories(user_id, seen)] if seen
       view
     end
 
-    def search(word, user_id:, viewer:, page: 0)
-      results(Texts["lists.search", word: word], "find", user_id, viewer, page) { |options| @store.search(word, **options) }
+    def search(word, user_id:, viewer:, page: 0, without: nil)
+      results(Texts["lists.search", word: word], "find", user_id, viewer, page, without: without) { |options| @store.search(word, **options) }
     end
 
     # only: leave out the links in deeper branches
-    def links(path, user_id:, viewer:, page: 0, only: false, seen: nil, done: nil)
+    def links(path, user_id:, viewer:, page: 0, only: false, seen: nil, done: nil, without: nil)
       title = Taxonomy.text(path)
       title = Texts["lists.only_in", category: title] if only
-      view = results(title, only ? "only" : "list", user_id, viewer, page, path: path, seen: seen, done: done) do |options|
+      view = results(title, only ? "only" : "list", user_id, viewer, page, path: path, seen: seen, done: done, without: without) do |options|
         @store.in_branch(path, only: only, **options)
       end
       # Back to the page with the button for this list.
@@ -129,32 +127,32 @@ module KalavaraStash
 
     # A page of links. The block gets the options for the store. With seen we choose the
     # links ourselves, because only the revisits know what is done.
-    def results(title, kind, user_id, viewer, page, path: nil, seen: nil, done: nil)
+    def results(title, kind, user_id, viewer, page, path: nil, seen: nil, done: nil, without: nil, &fetch)
       if seen
-        groups = by_seen(user_id, viewer, path, only: kind == "only", done: done)
+        groups = by_seen(user_id, viewer, path, only: kind == "only", done: done, without: without)
         # The last link of the last page can be gone.
         page = page.clamp(0, [groups[seen].size - 1, 0].max / PAGE_SIZE)
       end
       target = target(kind, path, seen)
       offset = page * PAGE_SIZE
-      # One more than we show, to know if there is a next page.
+      # One more than we show, to know if there is a next page, and one for the deleted link.
       found = if seen then groups[seen].drop(offset).first(PAGE_SIZE + 1)
-              else yield({ user_id: user_id, offset: offset, limit: PAGE_SIZE + 1 })
+              else fetch.call({ user_id: user_id, offset: offset, limit: PAGE_SIZE + (without ? 2 : 1) }).reject { |item| same?(item, without) }
               end
+      # The deleted link was the only one on this page.
+      return results(title, kind, user_id, viewer, page - 1, path: path, without: without, &fetch) if without && found.empty? && page.positive?
+
       items = found.first(PAGE_SIZE).each.with_index(page * PAGE_SIZE + 1).to_a
 
       top = heading(title, user_id, viewer, seen, page: page)
       text = items.empty? ? Texts["lists.empty", heading: top] : [top, *items.map { |item, number| describe(item, number) }].join("\n\n")
 
-      # Delete buttons only for the links of the viewer.
-      own = items.select { |item, _number| item.saved_by_id == viewer }
-      rows = people(target, user_id)
-      rows += seen_buttons(kind, path, user_id, seen, groups) unless kind == "find"
-      rows += RevisitButtons.rows_for_unwatched(items, "#{target}:#{user_id || 0}:#{page}") if seen == "u"
-      rows += DeleteButtons.rows_for_list(own.to_h { |item, number| [number, item.id] })
-      rows += RevisitButtons.rows_for_list(items, viewer) if @revisits
+      rows = kind == "find" ? [] : seen_buttons(kind, path, user_id, seen, groups)
+      rows += LinkButtons.numbers(items, "#{target}:#{user_id || 0}:#{page}")
       View.new(text, rows + pager(target, user_id, page, more: found.size > PAGE_SIZE))
     end
+
+    def same?(item, id) = !id.nil? && DeleteButtons.plain(item.id) == DeleteButtons.plain(id)
 
     def describe(item, number)
       Texts["lists.item", number: Numbers.emoji(number), title: item.title, name: @users.name(item.saved_by_id),
@@ -180,30 +178,6 @@ module KalavaraStash
       Texts["lists.heading", group: (Texts[SEEN[seen]] if seen), title: title, whose: whose, page: (page + 1 if page.positive?)]
     end
 
-    # "👥 All", "PersonA", "PersonB": whose links to show. Not needed for a single user.
-    # Tailored mode has another word for "👥 All", or no such button for two people.
-    def people(target, user_id)
-      ids = @users.known_ids
-      return [] if ids.size < 2
-      return [two_people(target, user_id, ids)] if @users.two?
-
-      all = BottomKeyboard.all_label(@users)
-      buttons = [nil, *ids].map do |id|
-        label = id ? @users.name(id) : all
-        id == user_id ? { text: Texts["list_buttons.chosen", label: label], callback_data: "none" } : button(label, target, id)
-      end
-      buttons.each_slice(4).to_a
-    end
-
-    # "✓ A", "✓ B" is both. Switches, like the buttons at the bottom of the chat.
-    def two_people(target, user_id, ids)
-      ids.map do |id|
-        shown = user_id.nil? || user_id == id
-        name = @users.name(id)
-        button(shown ? Texts["list_buttons.chosen", label: name] : name, target, Scope.switch(user_id, id, users: @users, on: !shown))
-      end
-    end
-
     # One row with "👀 Unwatched" and "✅ Watched". The ✓ marks the choice, and tapping it
     # again shows all links. groups: from #by_seen, or nil for buttons without numbers.
     def seen_buttons(kind, path, user_id, seen, groups)
@@ -219,12 +193,13 @@ module KalavaraStash
     # All links in a branch in two groups: { "u" => [...], "w" => [...] }, or nil without revisits.
     # Watched means that the viewer pressed "Done". A link without a revisit, or with one that
     # is still open or was missed, is unwatched. done: one more link that counts as watched.
-    def by_seen(user_id, viewer, path = nil, only: false, done: nil)
+    # without: a link that is gone.
+    def by_seen(user_id, viewer, path = nil, only: false, done: nil, without: nil)
       return unless @revisits
 
       path ||= []
       done = [*@revisits.done_links(viewer), *done].to_h { |id| [DeleteButtons.plain(id), true] }
-      links = @store.all(user_id: user_id).select { |item| only ? item.path == path : item.path.first(path.size) == path }
+      links = @store.all(user_id: user_id).select { |item| only ? item.path == path : item.path.first(path.size) == path }.reject { |item| same?(item, without) }
       watched, unwatched = links.partition { |item| done.key?(DeleteButtons.plain(item.id)) }
       { "u" => unwatched, "w" => watched }
     end

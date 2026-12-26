@@ -1,5 +1,4 @@
 require_relative "fix_button"
-require_relative "numbers"
 require_relative "../texts"
 
 module KalavaraStash
@@ -16,11 +15,6 @@ module KalavaraStash
     # Under a "Saved" message, when revisits are not set up.
     def for_saved(page_id)
       { inline_keyboard: [[FixButton.button(page_id), button(Texts["saved.delete_button"], "ask", page_id)]] }
-    end
-
-    # Rows of "🗑 1️⃣", "🗑 3️⃣". page_ids: { number in the list => page id }
-    def rows_for_list(page_ids)
-      page_ids.map { |number, page_id| button(Texts["list_buttons.delete", number: Numbers.emoji(number)], "ask", page_id) }.each_slice(5).to_a
     end
 
     def confirm(page_id)

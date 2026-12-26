@@ -115,7 +115,7 @@ help:
     🕒 /recent - the latest links
     🔍 /search <word> - search titles, summaries and notes
     ⏰ /revisits - the links you want to revisit
-    👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies. Tap ✅ under a list to mark a link as done
+    👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies
     ✅ /watched - links you marked as done
     🗑 /delete - reply with this to a "Saved" message to delete that link
     🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
@@ -128,9 +128,10 @@ help:
     /categories Food mine
     /search pasta @{name}
 
-    Under a list, ⏰ sets a revisit for your own link and 📌 for the link of {other}. Only you get it.
-
-    The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
+    Under a list, tap the number of a link to see what you can do with it:
+    ✅ mark it as watched, or 👀 as unwatched
+    ⏰ set a revisit, also for the link of {other}. Only you get it.
+    🗑 delete it, only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
 
     {sharing}
 
@@ -305,7 +306,7 @@ delete:
   not_yours: "Only {name} can delete this link. You can delete only your own links."
 
   # When: /delete, but not as a reply to a "Saved" message.
-  how: "Reply with /delete to one of my \"Saved\" messages. For older links, use the 🗑 buttons under /recent mine or /search."
+  how: "Reply with /delete to one of my \"Saved\" messages. For older links, tap the number under /recent or /search, then 🗑 Delete."
 
 # --- Lists of links and categories ---------------------------------------------------------
 
@@ -342,6 +343,31 @@ lists:
     {number} {title} — {name}
     {category}
     {address}
+
+  # When: a tap on a number under a list. The list stays, and this comes below it. {watched} is
+  # the text from below, and {revisit} is only there when one is still to come.
+  # 👉 2️⃣ Appam
+  # ⏰ Tue 15 Dec 2026
+  selected: |
+    👉 [{number} ]{title}[
+    {watched}][
+    ⏰ {revisit}]
+
+  # When: the same, but the list is too long to stay.
+  # 👉 Appam — Person A
+  # Recipes > Breakfasts
+  # ⏰ Tue 15 Dec 2026
+  # https://example.com
+  link: |
+    👉 {title} — {name}
+    {category}[
+    {watched}][
+    ⏰ {revisit}]
+    {address}
+
+  # When: the line between the list and the link below it. The bot looks for it to find the
+  # end of the list, so it must not be a text that a list can contain.
+  separator: "──────────"
 
   # When: a list without links.
   # Results for "pasta" (everyone): nothing found.
@@ -384,13 +410,15 @@ list_buttons:
   # ⬅ Recipes
   up: "⬅ {name}"
 
-  # For one link of the list. {number} is its number.
-  # 🗑 1️⃣
-  delete: "🗑 {number}"
-  done: "✅ {number}"
-  # A revisit for an own link, and for the link of somebody else
-  revisit: "⏰ {number}"
-  revisit_other: "📌 {number}"
+# For one link, after a tap on its number under a list. They replace the buttons of the list.
+link_buttons:
+  watched: "✅ Mark as watched"
+  unwatched: "👀 Mark as unwatched"
+  # Without and with a revisit that is still to come
+  revisit: "⏰ Set a revisit"
+  move: "⏰ Move the revisit"
+  delete: "🗑 Delete"
+  back: "⬅ Back to the list"
 
 # --- Revisits ------------------------------------------------------------------------------
 
@@ -401,7 +429,7 @@ revisits:
   # When: a button of a revisit that was deleted, or that belongs to somebody else.
   gone: "This revisit does not exist any more."
 
-  # When: the revisit button under a list.
+  # When: the revisit button of a link in a list.
   ask: "When do you want to revisit \"{title}\"?"
 
   # When: a revisit was set, or removed. {when} is the text below.
@@ -450,9 +478,7 @@ revisits:
   # 1️⃣ Appam
   # ⏰ Tue 15 Dec 2026
   # https://example.com
-  list_heading: |
-    Links to revisit
-    ✅ = done, ⏰ = move
+  list_heading: "Links to revisit"
   list_item: |
     {number} {title}
     ⏰ {date}
