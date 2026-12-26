@@ -220,6 +220,7 @@ module KalavaraStash
       attr_reader :model, :models
       attr_writer :last_error # a LastError, or nil
       attr_writer :logger # or nil
+      attr_writer :limits # an AiLimits, or nil. Only Gemini needs it
 
       # model: one name, or a list. The first one is asked, the others only when it fails.
       def initialize(api_key:, model:)

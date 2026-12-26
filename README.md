@@ -106,7 +106,7 @@ Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys
 |---|---|---|---|
 | `openrouter` | Free models | 20 requests a minute, 50 a day (1,000 a day after buying $10 of credits once) | [openrouter.ai](https://openrouter.ai/) -> Keys |
 | `groq` | Free plan | 30 requests a minute, 1,000 a day | [console.groq.com](https://console.groq.com/) -> API Keys |
-| `gemini` | Free tier | Shown in AI Studio | [aistudio.google.com](https://aistudio.google.com/) -> Get API key |
+| `gemini` | Free tier | `gemini-3.5-flash-lite`: 15 requests a minute, 500 a day. Other models: shown in AI Studio | [aistudio.google.com](https://aistudio.google.com/) -> Get API key |
 | `claude` | Paid credits | Depends on your account | [platform.claude.com](https://platform.claude.com/) -> API keys |
 
 After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active and if its key works. Without `AI_PROVIDER` the bot uses Claude.
@@ -114,6 +114,7 @@ After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` agai
 - **Privacy:** the bot sends the link, its title, caption or page text, the texts you save, your note, the names of your domains and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
 - **Models:** each provider has a model setting, for example `GROQ_MODEL`. Without one for OpenRouter, the bot uses `openrouter/free`, which picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time, so give a list.
 - **Backup models:** a model setting can be a list with commas, for example `OPENROUTER_MODEL=first/model:free,second/model:free`. The bot asks the first one, and the next one only when a model is gone, busy, too slow (90 seconds) or sends no usable answer. `openrouter/free` is a good last one: any free model can then answer. It stops at a wrong key or missing credit, and starts no other model after 2 minutes. The log says which model failed and which one answered. Every try can count as a request. With a paid model in the list, OpenRouter bills it when it is used.
+- **Limits of Gemini:** `config/ai_limits.yml` has the limits of each model, so that `/reclassify` does not send too much. It waits when one more link could go over the requests or the input tokens of a minute, and stops after the requests of one day. The bot does not know what was sent earlier that day, so Google can stop it before. Then it stops as well, and what is done stays done. Change the file for another model, or when Google changes a limit, and run `docker compose restart`.
 - **Two requests for each link:** with the [Stash Brain](#stash-brain), the bot asks the AI a second time after each saved or fixed link. So 50 free requests a day are enough for about 25 links.
 - **Thinking:** Groq and OpenRouter models think longer before they answer (reasoning effort `high`). The answer is better but takes more time.
 - **Limit reached:** the bot tells you and saves the link under `Unsorted > To Review`.
@@ -430,6 +431,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 |---|---|
 | `bot.rb` | Reads the settings and starts polling or webhook mode |
 | `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
+| `config/ai_limits.yml`, `lib/kalavara_stash/categorizer/ai_limits.rb` | The limits of the Gemini models, and how long `/reclassify` has to wait |
 | `config/message_formats.yml`, `lib/kalavara_stash/texts.rb` | Every text that the bot shows, and the class that reads it |
 | `lib/kalavara_stash/telegram/message_handler.rb` | Decides what to do with each message and command |
 | `lib/kalavara_stash/links/link_extractor.rb` | Splits a message into links and note |

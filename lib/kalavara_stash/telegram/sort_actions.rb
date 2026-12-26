@@ -169,8 +169,13 @@ module KalavaraStash
     def sort_each(items, show_progress, work)
       counts = Hash.new(0)
       failures = 0
+      sent_before = requests_sent
       items.each.with_index(1) do |item, number|
-        @pause.call(PAUSE) if number > 1
+        limit = @ai_limits&.per_day(@categorizer.model)
+        return [counts, Texts["sort.day_limit", limit: limit]] if limit && requests_sent - sent_before >= limit
+
+        pause = [number > 1 ? PAUSE : 0, @ai_limits&.wait(@categorizer.model).to_f].max
+        @pause.call(pause) if pause.positive?
         begin
           counts[sort_one(item, work)] += 1
           failures = 0
@@ -186,6 +191,8 @@ module KalavaraStash
       end
       [counts, nil]
     end
+
+    def requests_sent = @ai_limits ? @ai_limits.sent(@categorizer.model) : 0
 
     def sort_one(item, work)
       current = @store.find(item.id) # it can be changed or deleted by now

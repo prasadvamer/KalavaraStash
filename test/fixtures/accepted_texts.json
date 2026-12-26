@@ -232,6 +232,7 @@
   "sort.finished": "🔁 {title}: finished",
   "sort.stopped": "🔁 {title}: stopped",
   "sort.result": "✅ Done, {count} links.[\n{details}]\nSee the new tree with /domains.",
+  "sort.day_limit": "These were {limit} requests, the limit of one day in config/ai_limits.yml.",
   "sort.result_stopped": "⏸ I stopped after {done} of {count} links.[\n{details}]\n{problem}\nSend /reclassify later and choose \"not sorted yet\" for the rest.\nSee the new tree with /domains.",
   "sort.moved": "• {count} moved",
   "sort.same": "• {count} already in the right place",

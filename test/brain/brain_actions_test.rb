@@ -107,14 +107,14 @@ module KalavaraStash
       @handler = new_handler
     end
 
-    def new_handler(brain: :new, background: ->(&work) { work.call })
+    def new_handler(brain: :new, background: ->(&work) { work.call }, **options)
       @taxonomy = Taxonomy.new([%w[Films Dramas], %w[Movies Thrillers]])
       brain = Brain.new(store: @brain_store, taxonomy: @taxonomy).tap(&:reload) if brain == :new
       @pauses = []
       MessageHandler.new(api: @api, store: @store, categorizer: @categorizer, brain: brain, background: background,
                          taxonomy: @taxonomy, pause: ->(seconds) { @pauses << seconds },
                          metadata: Metadata.new(http: FakeHttp.new("example.com" => fixture("article.html"))),
-                         users: Users.new(allowed_ids: [ME, FRIEND]), logger: Logger.new(@log))
+                         users: Users.new(allowed_ids: [ME, FRIEND]), logger: Logger.new(@log), **options)
     end
 
     def say(text, from: ME)
@@ -550,6 +550,23 @@ module KalavaraStash
       assert_includes first[:categories], "Films"
       assert_includes first[:brain], "- No tips"
       assert_includes @categorizer.calls[1][:categories], "Korean (1)"
+    end
+
+    FakeLimits = Struct.new(:per_day_limit, :waits, :categorizer) do
+      def per_day(_model) = per_day_limit
+      def wait(_model) = waits.shift || 0
+      def sent(_model) = 100 + (2 * categorizer.calls.size) # each link needs two requests
+    end
+
+    def test_reclassify_stays_within_the_limits
+      @handler = new_handler(ai_limits: FakeLimits.new(6, [20, 0, 30], @categorizer))
+      add_links(5, %w[Films Dramas])
+      say("/reclassify")
+      press("sort:all", text: texts.last)
+      assert_equal [20, SortActions::PAUSE, 30], @pauses
+      assert_equal 3, @categorizer.calls.size
+      assert texts.last.start_with?("⏸ I stopped after 3 of 5 links."), texts.last
+      assert_includes texts.last, "These were 6 requests, the limit of one day"
     end
 
     def test_reclassify_one_branch

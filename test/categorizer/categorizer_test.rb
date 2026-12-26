@@ -2,6 +2,7 @@ require "socket"
 require "stringio"
 require "webrick"
 require_relative "../test_helper"
+require_relative "../../lib/kalavara_stash/categorizer/ai_limits"
 require_relative "../../lib/kalavara_stash/categorizer/categorizer"
 require_relative "../../lib/kalavara_stash/links/metadata"
 require_relative "../../lib/kalavara_stash/status/last_error"
@@ -325,6 +326,16 @@ module KalavaraStash
       prompt = requests.first[:body][:messages][1][:content]
       assert_operator prompt.index("RULES HERE"), :<, prompt.index("Old title")
       assert_operator prompt.index("Old title"), :<, prompt.index("it is a movie")
+    end
+
+    def test_gemini_tells_the_limits_about_each_request
+      model = "gemini-3.5-flash-lite"
+      provider = Categorizer::Gemini.new(api_key: "k", model: ["x", model])
+      provider.limits = limits = AiLimits.new(clock: -> { 1000.0 })
+      stub_http(provider, [429, {}], [200, { **gemini_answer(ANSWER.to_json), "usageMetadata" => { "promptTokenCount" => 200_000 } }])
+      categorize(provider)
+      assert_equal [1, 1], [limits.sent("x"), limits.sent(model)]
+      assert_equal AiLimits::MINUTE, limits.wait(model) # another one of this size is too much
     end
 
     def test_the_answer_says_why_and_which_model

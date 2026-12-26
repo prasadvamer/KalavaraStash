@@ -15,7 +15,9 @@ module KalavaraStash
       end
 
       def ask(prompt, instructions, schema)
+        request = @limits&.start(model)
         status, data = post_json(format(URL, model), { "x-goog-api-key" => @api_key }, request_body(prompt, instructions, schema))
+        request&.tokens = data.dig("usageMetadata", "promptTokenCount").to_i
         raise api_error(status, error_details(data)) unless status == 200
 
         read_text(data)

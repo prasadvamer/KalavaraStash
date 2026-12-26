@@ -23,6 +23,6 @@ web_search: true
 auto_delete: true
 
 # How long these messages stay, in seconds. Whole numbers from 1 to 169200 (47 hours).
-keep_error_seconds: 3 # errors. They are also in the log
-keep_result_seconds: 10 # short confirmations such as "Deleted", and the command that you sent
-keep_list_seconds: 20 # lists, questions and the help, when nobody taps them. Each tap starts the time again
+keep_error_seconds: 20 # errors. They are also in the log
+keep_result_seconds: 60 # short confirmations such as "Deleted", and the command that you sent
+keep_list_seconds: 90 # lists, questions and the help, when nobody taps them. Each tap starts the time again

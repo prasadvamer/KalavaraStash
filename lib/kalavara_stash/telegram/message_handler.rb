@@ -54,10 +54,11 @@ module KalavaraStash
     # pause: waits some seconds. The tests do not wait.
     # test_revisit_minutes: when a test revisit comes, or nil to hide its button.
     # auto_delete: an AutoDelete, or nil when every message stays in the chat.
+    # ai_limits: an AiLimits, or nil. Only for sorting saved links again.
     # button_lines: the ButtonLines, only used with auto_delete.
     def initialize(api:, store:, taxonomy:, metadata:, categorizer:, users:, logger:,
                    revisits: nil, test_revisit_minutes: nil, clock: -> { Time.now },
-                   brain: nil, web_search: nil, last_error: LastError.new, auto_delete: nil,
+                   brain: nil, web_search: nil, last_error: LastError.new, auto_delete: nil, ai_limits: nil,
                    button_lines: ButtonLines.new,
                    background: ->(&work) { Thread.new(&work) }, pause: ->(seconds) { sleep(seconds) })
       @api = api
@@ -77,6 +78,7 @@ module KalavaraStash
       @background = background
       @pause = pause
       @auto_delete = auto_delete
+      @ai_limits = ai_limits
       @button_lines = button_lines
       @sorting = false # true while saved links are sorted again
       @learning = Mutex.new # one guide at a time

@@ -1,0 +1,15 @@
+# The limits of the AI models, so that /reclassify does not send more requests than allowed.
+# Restart the bot after a change.
+#
+# - It waits when one more link could go over a limit of one minute.
+# - It stops at the limit of one day, and also as soon as the AI says that a limit is reached.
+#
+# For now only for Gemini. A model that is missing here works too, but then nothing is checked.
+# Google can change the limits: https://aistudio.google.com/rate-limit
+
+gemini:
+  # Free tier, as of 2026-12-27
+  gemini-3.5-flash-lite:
+    requests_per_minute: 15
+    input_tokens_per_minute: 250000
+    requests_per_day: 500

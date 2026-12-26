@@ -22,6 +22,7 @@ require_relative "lib/kalavara_stash/revisits/revisit_scheduler"
 require_relative "lib/kalavara_stash/revisits/revisit_store"
 require_relative "lib/kalavara_stash/status/last_error"
 require_relative "lib/kalavara_stash/categorizer/taxonomy"
+require_relative "lib/kalavara_stash/categorizer/ai_limits"
 require_relative "lib/kalavara_stash/texts"
 require_relative "lib/kalavara_stash/users"
 require_relative "lib/kalavara_stash/telegram/webhook_server"
@@ -41,6 +42,13 @@ begin
   categorizer = KalavaraStash::Categorizer.from_settings(ENV)
 rescue KalavaraStash::Categorizer::ConfigError => e
   abort "#{e.message} Change it in .env."
+end
+
+begin
+  ai_limits = KalavaraStash::AiLimits.new
+  categorizer.limits = ai_limits
+rescue KalavaraStash::AiLimits::Error => e
+  abort e.message
 end
 
 begin
@@ -157,6 +165,7 @@ handler = KalavaraStash::MessageHandler.new(
   web_search: web_search,
   last_error: last_error,
   auto_delete: auto_delete,
+  ai_limits: ai_limits,
   button_lines: KalavaraStash::ButtonLines.new(path: KalavaraStash::ButtonLines::FILE, logger: logger),
   test_revisit_minutes: (features.test_revisit_minutes if features.test_revisit_button?)
 )
