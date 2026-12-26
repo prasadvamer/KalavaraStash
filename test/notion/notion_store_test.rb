@@ -82,7 +82,32 @@ module KalavaraStash
       assert_equal [OWNER, FRIEND], @store.latest.map(&:saved_by_id)
     end
 
+    # The answer of Notion with the names of all categories, topics and tags.
+    def names(**columns)
+      { "properties" => columns.to_h { |column, names| [column.to_s, { NotionStore::COLUMNS[column.to_s] => { "options" => names.map { |name| { "name" => name } } } }] } }
+    end
+
+    def test_search_finds_the_names_of_categories_topics_and_tags
+      @store.answers = [names("Category": %w[Movies Food], "Sub-category": ["Old movies"], "Level 3": %w[MOVIES], "Level 4": ["Movies A"],
+                              "Topics": ["Heist", "Heist movies"], "Tags": %w[movies movie])]
+      @store.search("movies")
+      assert_equal [{ property: "Category", "select" => { equals: "Movies" } },
+                    { property: "Sub-category", "select" => { equals: "Old movies" } },
+                    { property: "Level 3", "select" => { equals: "MOVIES" } },
+                    { property: "Level 4", "select" => { equals: "Movies A" } },
+                    { property: "Topics", "multi_select" => { contains: "Heist movies" } },
+                    { property: "Tags", "multi_select" => { contains: "movies" } }], last_body[:filter][:and].first[:or].drop(4)
+    end
+
+    def test_a_search_with_very_many_tags_stays_short
+      @store.answers = [names("Category": ["Tags"], "Tags": Array.new(200) { |number| "tag #{number}" })]
+      @store.search("tag")
+      found = last_body[:filter][:and].first[:or].drop(4)
+      assert_equal [NotionStore::MAX_SEARCHED_OPTIONS, "Category"], [found.size, found.first[:property]]
+    end
+
     def test_search_in_the_links_of_one_person
+      @store.answers = [names]
       @store.search("pasta", user_id: FRIEND)
       anywhere, person = last_body[:filter][:and]
       assert_equal 4, anywhere[:or].size
@@ -90,10 +115,10 @@ module KalavaraStash
     end
 
     def test_next_pages
-      @store.answers = [{ "results" => [page("Link 1")] * 100, "has_more" => true, "next_cursor" => "c1" },
+      @store.answers = [names, { "results" => [page("Link 1")] * 100, "has_more" => true, "next_cursor" => "c1" },
                         { "results" => [page("Link 2")] * 21, "has_more" => true, "next_cursor" => "c2" }]
       assert_equal ["Link 2"] * 11, @store.search("x", offset: 110, limit: 11).map(&:title)
-      assert_equal [100, 21], @store.requests.map { |request| request[:body][:page_size] }
+      assert_equal [100, 21], @store.requests.drop(1).map { |request| request[:body][:page_size] }
       assert_equal "c1", last_body[:start_cursor]
     end
 

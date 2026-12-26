@@ -169,7 +169,7 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 | `/categories [names]` | The category buttons with counts, like **🗂 Categories**. `/categories Food` opens Food, `/categories Food Snacks` the level below. You can leave out the first levels: `/categories AI Agents` finds `Technology > AI > Agents` |
 | `/reclassify [names]` | Sorts saved links again, all or one branch, see [The category tree](#the-category-tree) |
 | `/recent` | The latest links, like **🕒 Recent** |
-| `/search <word>` | Searches titles, summaries, notes and addresses. Without a word, the bot asks for it |
+| `/search <word>` | Searches titles, summaries, notes, addresses, categories (all levels), topics and tags. Without a word, the bot asks for it |
 | `/revisits` | The links you want to revisit, the next one first. Tap a number to mark it as done or to move it |
 | `/todo [names]` | The categories with only the links you did not mark as done. `/todo Movies` opens one category |
 | `/done [names]` | The same for the links you marked as done |

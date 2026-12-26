@@ -114,7 +114,7 @@ help:
     🗂 /categories - all categories
     🗂 /categories Food - open one category, or a deeper one: /categories AI Agents
     🕒 /recent - the latest links
-    🔍 /search <word> - search titles, summaries and notes
+    🔍 /search <word> - search titles, notes, categories and tags
     ⏰ /revisits - the links you want to revisit
     👀 /todo - links you did not mark as done yet, by category: /todo Movies
     ✅ /done - links you marked as done

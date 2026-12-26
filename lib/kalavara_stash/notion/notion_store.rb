@@ -47,6 +47,11 @@ module KalavaraStash
       "Saved on" => "created_time"
     }.freeze
 
+    # A search also looks at the names in these columns, the most important ones first.
+    SEARCHED_OPTIONS = [*LEVELS, "Topics", "Tags"].freeze
+    # A short word can be in very many tags, and a filter should not get too long.
+    MAX_SEARCHED_OPTIONS = 90
+
     ITEM_COLUMNS = ["Name", "URL", *LEVELS, "Path", "Saved by", "Saved by ID", "Note", "Summary"].freeze
 
     # owner_id: links without a "Saved by ID" (the old ones) belong to this user.
@@ -100,12 +105,14 @@ module KalavaraStash
       latest(conditions: conditions, **options)
     end
 
+    # The word can be anywhere in the texts, or in the name of a category, topic or tag.
     def search(word, **options)
       anywhere = { or: [
         { property: "Name", title: { contains: word } },
         { property: "Summary", rich_text: { contains: word } },
         { property: "Note", rich_text: { contains: word } },
-        { property: "URL", url: { contains: word } }
+        { property: "URL", url: { contains: word } },
+        *options_with(word)
       ] }
       latest(conditions: [anywhere], **options)
     end
@@ -116,6 +123,19 @@ module KalavaraStash
     end
 
     private
+
+    # Filters for every category, topic and tag with the word in its name. Notion can only
+    # compare whole names there, so we look the names up first.
+    def options_with(word)
+      columns = request(:get, "/data_sources/#{@data_source_id}")["properties"]
+      found = SEARCHED_OPTIONS.flat_map do |column|
+        type = COLUMNS[column]
+        names = (columns.dig(column, type, "options") || []).map { |option| option["name"] }
+        names.select { |name| name.downcase.include?(word.downcase) }
+             .map { |name| { property: column, type => { (type == "select" ? :equals : :contains) => name } } }
+      end
+      found.first(MAX_SEARCHED_OPTIONS)
+    end
 
     def in_path(path) = path.zip(LEVELS).map { |name, column| { property: column, select: { equals: name } } }
 
