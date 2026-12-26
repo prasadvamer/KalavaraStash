@@ -5,6 +5,7 @@ require_relative "numbers"
 require_relative "scope"
 require_relative "../revisits/revisit_buttons"
 require_relative "../categorizer/taxonomy"
+require_relative "../texts"
 
 module KalavaraStash
   # Builds the pages that show categories and links, with the buttons under them.
@@ -22,13 +23,12 @@ module KalavaraStash
     View = Struct.new(:text, :rows)
 
     PAGE_SIZE = 10
-    NOTHING_SAVED = "Nothing saved yet. Send me a link or a text!".freeze
     # subs: open a branch, list: all links in it, only: the links that are in no deeper branch
     # ".u" or ".w" behind it: see "seen" above
     BUTTON = /\A(?:(cats|new|find)|(subs|list|only):(\h{8}))(?:\.([uw]))?:(\d{1,20}):(\d{1,4})\z/
-    SEARCH_HEADING = /\AResults for "(.*)" \(/
 
-    SEEN = { "u" => "👀 Unwatched", "w" => "✅ Watched" }.freeze
+    # The two groups, and the keys of their names
+    SEEN = { "u" => "lists.unwatched", "w" => "lists.watched" }.freeze
 
     # Telegram has no setting for the size of the text on a button, so category names are
     # cut, and short ones share a row.
@@ -65,7 +65,8 @@ module KalavaraStash
       when "cats" then categories(**pages)
       when "new" then recent(done: done, **pages)
       when "find"
-        word = text.to_s[SEARCH_HEADING, 1]
+        heading = Texts.pattern("lists.heading", last: :whose, title: "lists.search")
+        word = text.to_s.match(heading)&.[](:word)
         search(word, **options) if word
       end
     end
@@ -73,12 +74,12 @@ module KalavaraStash
     # --- Categories ---
 
     def categories(user_id:, viewer:, page: 0, seen: nil)
-      return View.new(NOTHING_SAVED, []) if @taxonomy.empty?
+      return View.new(Texts["lists.nothing_saved"], []) if @taxonomy.empty?
 
       groups = by_seen(user_id, viewer)
-      view = choices(heading("Categories", user_id, viewer, seen),
+      view = choices(heading(Texts["lists.categories"], user_id, viewer, seen),
                      branch_buttons(tree_of(user_id, groups, seen), [], user_id, seen), target("cats", nil, seen), user_id, page)
-      view.rows.unshift([button("All (#{groups[seen].size})", target("new", nil, seen), user_id)]) if seen && groups[seen].any?
+      view.rows.unshift([button(Texts["list_buttons.all", count: groups[seen].size], target("new", nil, seen), user_id)]) if seen && groups[seen].any?
       view.rows.unshift(*seen_buttons("cats", nil, user_id, seen, groups))
       view
     end
@@ -92,9 +93,9 @@ module KalavaraStash
       tree = tree_of(user_id, groups, seen)
       buttons = branch_buttons(tree, path, user_id, seen)
       direct = tree.direct(path)
-      buttons << button("Only here (#{direct})", target("only", path, seen), user_id) if direct.positive?
+      buttons << button(Texts["list_buttons.only_here", count: direct], target("only", path, seen), user_id) if direct.positive?
       view = choices(heading(Taxonomy.text(path), user_id, viewer, seen), buttons, target("subs", path, seen), user_id, page)
-      view.rows.unshift([button("All (#{tree.total(path)})", target("list", path, seen), user_id)]) if buttons.any?
+      view.rows.unshift([button(Texts["list_buttons.all", count: tree.total(path)], target("list", path, seen), user_id)]) if buttons.any?
       view.rows.unshift(*seen_buttons("subs", path, user_id, seen, groups))
       view.rows << back(path, user_id, seen)
       view
@@ -103,18 +104,19 @@ module KalavaraStash
     # --- Links ---
 
     def recent(user_id:, viewer:, page: 0, seen: nil, done: nil)
-      view = results("Latest links", "new", user_id, viewer, page, seen: seen, done: done) { |options| @store.latest(**options) }
+      view = results(Texts["lists.latest"], "new", user_id, viewer, page, seen: seen, done: done) { |options| @store.latest(**options) }
       view.rows << [back_to_categories(user_id, seen)] if seen
       view
     end
 
     def search(word, user_id:, viewer:, page: 0)
-      results("Results for \"#{word}\"", "find", user_id, viewer, page) { |options| @store.search(word, **options) }
+      results(Texts["lists.search", word: word], "find", user_id, viewer, page) { |options| @store.search(word, **options) }
     end
 
     # only: leave out the links in deeper branches
     def links(path, user_id:, viewer:, page: 0, only: false, seen: nil, done: nil)
-      title = "#{'Only in ' if only}#{Taxonomy.text(path)}"
+      title = Taxonomy.text(path)
+      title = Texts["lists.only_in", category: title] if only
       view = results(title, only ? "only" : "list", user_id, viewer, page, path: path, seen: seen, done: done) do |options|
         @store.in_branch(path, only: only, **options)
       end
@@ -141,9 +143,8 @@ module KalavaraStash
               end
       items = found.first(PAGE_SIZE).each.with_index(page * PAGE_SIZE + 1).to_a
 
-      top = heading(title, user_id, viewer, seen)
-      top += ", page #{page + 1}" if page.positive?
-      text = items.empty? ? "#{top}: nothing found." : [top, *items.map { |item, number| describe(item, number) }].join("\n\n")
+      top = heading(title, user_id, viewer, seen, page: page)
+      text = items.empty? ? Texts["lists.empty", heading: top] : [top, *items.map { |item, number| describe(item, number) }].join("\n\n")
 
       # Delete buttons only for the links of the viewer.
       own = items.select { |item, _number| item.saved_by_id == viewer }
@@ -156,26 +157,27 @@ module KalavaraStash
     end
 
     def describe(item, number)
-      "#{Numbers.emoji(number)} #{item.title} — #{@users.name(item.saved_by_id)}\n#{Taxonomy.text(item.path)}\n#{item.address}"
+      Texts["lists.item", number: Numbers.emoji(number), title: item.title, name: @users.name(item.saved_by_id),
+                          category: Taxonomy.text(item.path), address: item.address]
     end
 
     # A page of buttons to choose from.
     def choices(top, buttons, target, user_id, page)
-      return View.new("#{top}: nothing found.", []) if buttons.empty?
+      return View.new(Texts["lists.empty", heading: top], []) if buttons.empty?
 
       rows = buttons.drop(page * PAGE_SIZE).first(PAGE_SIZE)
       per_row = rows.all? { |button| button[:text].size <= SHORT_LABEL } ? 3 : 2
       rows = rows.each_slice(per_row).to_a
-      View.new("#{top}\nTap one to open it.",
+      View.new(Texts["lists.choose", heading: top],
                rows + pager(target, user_id, page, more: buttons.size > (page + 1) * PAGE_SIZE))
     end
 
-    def heading(title, user_id, viewer, seen = nil)
-      whose = if user_id.nil? then (@users.tailored? ? @users.all_names : "everyone")
-              elsif user_id == viewer then "only mine"
-              else "only #{@users.name(user_id)}"
+    def heading(title, user_id, viewer, seen = nil, page: 0)
+      whose = if user_id.nil? then (@users.tailored? ? @users.all_names : Texts["lists.everyone"])
+              elsif user_id == viewer then Texts["lists.only_mine"]
+              else Texts["lists.only_person", name: @users.name(user_id)]
               end
-      "#{"#{SEEN[seen]}: " if seen}#{title} (#{whose})"
+      Texts["lists.heading", group: (Texts[SEEN[seen]] if seen), title: title, whose: whose, page: (page + 1 if page.positive?)]
     end
 
     # "👥 All", "PersonA", "PersonB": whose links to show. Not needed for a single user.
@@ -188,7 +190,7 @@ module KalavaraStash
       all = BottomKeyboard.all_label(@users)
       buttons = [nil, *ids].map do |id|
         label = id ? @users.name(id) : all
-        id == user_id ? { text: "✓ #{label}", callback_data: "none" } : button(label, target, id)
+        id == user_id ? { text: Texts["list_buttons.chosen", label: label], callback_data: "none" } : button(label, target, id)
       end
       buttons.each_slice(4).to_a
     end
@@ -197,7 +199,8 @@ module KalavaraStash
     def two_people(target, user_id, ids)
       ids.map do |id|
         shown = user_id.nil? || user_id == id
-        button("#{'✓ ' if shown}#{@users.name(id)}", target, Scope.switch(user_id, id, users: @users, on: !shown))
+        name = @users.name(id)
+        button(shown ? Texts["list_buttons.chosen", label: name] : name, target, Scope.switch(user_id, id, users: @users, on: !shown))
       end
     end
 
@@ -206,9 +209,10 @@ module KalavaraStash
     def seen_buttons(kind, path, user_id, seen, groups)
       return [] unless @revisits
 
-      [SEEN.map do |key, label|
-        count = " (#{groups[key].size})" if groups
-        button("#{'✓ ' if key == seen}#{label}#{count}", target(kind, path, (key unless key == seen)), user_id)
+      [SEEN.map do |key, name|
+        label = Texts["lists.group_button", group: Texts[name], count: groups && groups[key].size]
+        label = Texts["list_buttons.chosen", label: label] if key == seen
+        button(label, target(kind, path, (key unless key == seen)), user_id)
       end]
     end
 
@@ -227,12 +231,12 @@ module KalavaraStash
 
     def pager(target, user_id, page, more:)
       buttons = []
-      buttons << button("◀ Back", target, user_id, page - 1) if page.positive?
-      buttons << button("Next ▶", target, user_id, page + 1) if more
+      buttons << button(Texts["list_buttons.back"], target, user_id, page - 1) if page.positive?
+      buttons << button(Texts["list_buttons.next"], target, user_id, page + 1) if more
       buttons.empty? ? [] : [buttons]
     end
 
-    def back_to_categories(user_id, seen) = button("⬅ Categories", target("cats", nil, seen), user_id)
+    def back_to_categories(user_id, seen) = button(Texts["list_buttons.to_categories"], target("cats", nil, seen), user_id)
 
     # The first part of the data of a button, for example "list:1a2b3c4d.u"
     def target(kind, path, seen) = "#{kind}#{":#{code(path)}" if path}#{".#{seen}" if seen}"
@@ -243,7 +247,7 @@ module KalavaraStash
 
     # One button for each branch of the next level.
     def branch_buttons(tree, path, user_id, seen)
-      tree.children(path).map { |name, count| button("#{short(name)} (#{count})", target("subs", path + [name], seen), user_id) }
+      tree.children(path).map { |name, count| button(Texts["list_buttons.category", name: short(name), count: count], target("subs", path + [name], seen), user_id) }
     end
 
     # The page behind the button shows the whole name.
@@ -257,7 +261,7 @@ module KalavaraStash
       [(up(path[0..-2], user_id, seen) if path.size > 1), back_to_categories(user_id, seen)].compact
     end
 
-    def up(path, user_id, seen) = button("⬅ #{short(path.last)}", target("subs", path, seen), user_id)
+    def up(path, user_id, seen) = button(Texts["list_buttons.up", name: short(path.last)], target("subs", path, seen), user_id)
 
     # The tree in memory counts everyone's links. For one person or one group we count again.
     def tree_of(user_id, groups, seen)

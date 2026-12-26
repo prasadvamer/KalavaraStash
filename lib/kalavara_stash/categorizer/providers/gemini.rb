@@ -36,10 +36,10 @@ module KalavaraStash
 
       def read_text(data)
         candidate = data.dig("candidates", 0)
-        raise Error, "Gemini declined to classify this link." unless candidate # the prompt was blocked
+        raise Error, Texts["ai_errors.declined", name: name] unless candidate # the prompt was blocked
 
         reason = candidate["finishReason"]
-        raise Error, "Gemini stopped early (#{reason})." unless reason == "STOP"
+        raise Error, Texts["ai_errors.stopped_early", name: name, reason: reason] unless reason == "STOP"
 
         parts = candidate.dig("content", "parts") || []
         parts.reject { |part| part["thought"] }.map { |part| part["text"] }.join

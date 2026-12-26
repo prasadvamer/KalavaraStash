@@ -54,8 +54,8 @@ module KalavaraStash
 
       def read_text(data)
         choice = data.dig("choices", 0) || {}
-        raise Error, "#{name}'s answer was cut off." if choice["finish_reason"] == "length"
-        raise Error, "#{name} declined to classify this link." if choice["finish_reason"] == "content_filter"
+        raise Error, Texts["ai_errors.cut_off", name: name] if choice["finish_reason"] == "length"
+        raise Error, Texts["ai_errors.declined", name: name] if choice["finish_reason"] == "content_filter"
 
         choice.dig("message", "content")
       end

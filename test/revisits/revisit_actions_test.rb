@@ -156,7 +156,7 @@ module KalavaraStash
       changes = @api.buttons.size
       %w[save pick].each do |action|
         press("r:#{action}:test:#{PLAIN_LINK}")
-        assert_equal RevisitActions::TEST_REVISIT_OFF, last_text
+        assert_equal "The test revisit button is turned off (see config/features.yml).", last_text
       end
       assert_equal before, dues
       assert_equal [changes, 0], [@api.buttons.size, @api.edited.size]
@@ -179,13 +179,13 @@ module KalavaraStash
       say("whenever")
       assert_includes last_text, "I don't understand this date."
       say("2020-01-01")
-      assert_equal RevisitActions::TOO_LATE, last_text
+      assert_equal "That time is already over. Send a later date.", last_text
       say("5 days")
       assert_equal [[ME, "2026-12-19", "Pending"]], dues
       assert_equal "⏰ Revisit set for \"Appam\": Sat 19 Dec 2026, 10:00 JST", last_text
       assert_includes buttons(@api.buttons.last), "⏰ Sat 19 Dec"
       say("5 days") # only one answer
-      assert_equal MessageHandler::NOTHING_TO_SAVE, last_text
+      assert_equal "Send me a link or a text to save. /help shows what I can do.", last_text
     end
 
     def test_revisit_in_a_text
@@ -201,7 +201,7 @@ module KalavaraStash
 
       say("revisit 3d") # nothing to save
       assert_equal 2, @store.saved.size
-      assert_equal MessageHandler::NOTHING_TO_SAVE, last_text
+      assert_equal "Send me a link or a text to save. /help shows what I can do.", last_text
     end
 
     def test_custom_today
@@ -233,7 +233,7 @@ module KalavaraStash
 
     def test_the_date_waits_for_the_answer_about_the_link
       say("https://www.instagram.com/reel/ABC/ revisit 3d")
-      assert last_text.start_with?(MessageHandler::QUESTION)
+      assert last_text.start_with?("What is this about? Send a few words.")
       say("appam recipe")
       assert_equal "appam recipe", @store.saved.first[:note]
       assert_equal [[ME, "2026-12-17", "Pending"]], dues
@@ -280,7 +280,7 @@ module KalavaraStash
 
     # --- Answering ---
 
-    DUE_TEXT = "⏰ Revisit: Appam (Recipes)\nhttps://example.com\n#{RevisitButtons::LAST}".freeze
+    DUE_TEXT = "⏰ Revisit: Appam (Recipes)\nhttps://example.com\nThis was the last message about it. Snooze it to hear from me again.".freeze
 
     def due_revisit(owner: ME)
       @store.items = [NotionStore::Item.new(id: LINK, title: "Appam", url: "https://example.com", path: ["Recipes"], saved_by_id: owner)]
@@ -327,7 +327,7 @@ module KalavaraStash
       actions = due_revisit
       [actions["✅ Done"], actions["🗑 Delete"], "r:later:1w:#{REVISIT}", "r:tick:-:#{REVISIT}"].each do |data|
         press(data, from: FRIEND)
-        assert_equal RevisitActions::REVISIT_GONE, last_text
+        assert_equal "This revisit does not exist any more.", last_text
       end
       assert_equal [[ME, "2026-12-14", "Morning sent"]], dues
     end
@@ -417,11 +417,11 @@ module KalavaraStash
       tick = unwatched_list["✅ 1️⃣"]
       @store.items.clear
       press(tick)
-      assert_equal MessageHandler::ALREADY_DELETED, last_text
+      assert_equal "This link is already deleted.", last_text
       assert_empty @revisits.rows
       @handler = new_handler(nil)
       press(tick)
-      assert_equal RevisitActions::NOT_SET_UP, last_text
+      assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
     end
 
     # --- Without NOTION_REVISITS_DB_ID ---
@@ -435,10 +435,10 @@ module KalavaraStash
       assert_equal ["🗑 1️⃣"], buttons(@api.sent.last).keys.grep(/🗑|⏰|📌/)
       %w[/revisits /unwatched /watched].each do |command|
         say(command)
-        assert_equal RevisitActions::NOT_SET_UP, last_text
+        assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
       end
       press("r:save:3d:#{PLAIN_LINK}")
-      assert_equal RevisitActions::NOT_SET_UP, last_text
+      assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
     end
   end
 end

@@ -1,6 +1,7 @@
 require "json"
 require "net/http"
 require "uri"
+require_relative "../texts"
 
 module KalavaraStash
   # Searches the web with Tavily (tavily.com), to find out what a link or a text is about.
@@ -38,7 +39,7 @@ module KalavaraStash
       end
     rescue *NETWORK_ERRORS => e
       @logger.warn("Web search: no answer from Tavily (#{e.class})")
-      @last_error&.record(SERVICE, "no answer (#{e.class})")
+      @last_error&.record(SERVICE, Texts["web_search_errors.no_answer", reason: e.class])
       []
     end
 
@@ -65,9 +66,9 @@ module KalavaraStash
 
     def problem(status)
       case status
-      when 401, 403 then "Tavily rejected the key. Check TAVILY_API_KEY."
-      when 429, 432, 433 then "the limit of Tavily is reached (#{status})."
-      else "Tavily error #{status}."
+      when 401, 403 then Texts["web_search_errors.wrong_key"]
+      when 429, 432, 433 then Texts["web_search_errors.limit", status: status]
+      else Texts["web_search_errors.other", status: status]
       end
     end
   end

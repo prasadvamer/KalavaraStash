@@ -1,5 +1,6 @@
 require "json"
 require_relative "../../log"
+require_relative "../../texts"
 require_relative "../taxonomy"
 
 module KalavaraStash
@@ -222,7 +223,7 @@ module KalavaraStash
       def live_status(http)
         status, data = http.get(*status_request)
         return data if status == 200
-        raise Error, "#{name} does not know the model #{model}." if status == 404
+        raise Error, Texts["ai_errors.unknown_model", name: name, model: model] if status == 404
 
         raise api_error(status)
       end
@@ -361,17 +362,18 @@ module KalavaraStash
 
       def texts(values, max) = Array(values).filter_map { |value| text_or_nil(value) }.first(max)
 
-      def unreadable = Error.new("#{name} sent an answer that could not be read.")
+      def unreadable = Error.new(Texts["ai_errors.unreadable", name: name])
 
       # Turns an HTTP status into the right error.
       def api_error(status, details = nil)
+        details = details.to_s.strip
         case status
-        when 429 then RateLimited.new("The free limit (or rate limit) of #{name} is reached. Try again later.")
-        when 401 then AccountError.new("#{name} rejected the API key. #{details}".strip)
-        when 402 then AccountError.new("#{name} says there is not enough credit.")
+        when 429 then RateLimited.new(Texts["ai_errors.limit", name: name])
+        when 401 then AccountError.new(Texts["ai_errors.wrong_key", name: name, details: details])
+        when 402 then AccountError.new(Texts["ai_errors.no_credit", name: name])
         # Also when only one model is not allowed, so the next one can still work.
-        when 403 then Error.new("#{name} rejected the API key. #{details}".strip)
-        else Error.new("#{name} error #{status}. #{details}".strip)
+        when 403 then Error.new(Texts["ai_errors.wrong_key", name: name, details: details])
+        else Error.new(Texts["ai_errors.other", name: name, status: status, details: details])
         end
       end
     end

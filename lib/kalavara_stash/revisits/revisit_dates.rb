@@ -3,8 +3,6 @@ require "date"
 module KalavaraStash
   # Turns words such as "3d", "next Monday" or "24 Dec" into a date. No AI needed.
   module RevisitDates
-    EXAMPLES = "\"5 days\", \"in 2 weeks\", \"next Monday\", \"24 Dec\" or \"2026-12-24\"".freeze
-
     NUMBERS = { "a" => 1, "an" => 1, "one" => 1, "two" => 2, "three" => 3, "four" => 4, "five" => 5,
                 "six" => 6, "seven" => 7, "ten" => 10 }.freeze
     UNIT = /(?:d|days?|w|weeks?|m|months?)/

@@ -1,3 +1,5 @@
+require_relative "../texts"
+
 module KalavaraStash
   # Whose links a command shows: "all", "mine" or "@Name".
   # In tailored mode "both" means the same as "all".
@@ -21,12 +23,12 @@ module KalavaraStash
       (words.size - start).downto(1) do |count|
         name = words[start, count].join(" ").delete_prefix("@")
         ids = users.ids_named(name)
-        raise Error, "More than one person is called #{name}. Give them different names in USER_NAMES." if ids.size > 1
+        raise Error, Texts["choice.same_name", name: name] if ids.size > 1
         return [ids.first, without(words, start, count)] if ids.any?
       end
 
       known = users.known_names.map { |known_name| "@#{known_name}" }.join(", ")
-      raise Error, "I don't know #{words[start]}. Known names: #{known}"
+      raise Error, Texts["choice.unknown_name", name: words[start], names: known]
     end
 
     # For two people there is one switch for each. Turns the one of id on or off.

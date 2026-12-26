@@ -2,13 +2,12 @@ require_relative "../categorizer/categorizer"
 require_relative "../notion/notion_store"
 require_relative "brain"
 require_relative "change_buttons"
+require_relative "../texts"
 
 module KalavaraStash
   # The part of MessageHandler that learns from saved links, and that changes the
   # category tree when the user agrees.
   module BrainActions
-    OLD_QUESTION = "The categories have changed since I asked this.".freeze
-
     private
 
     # --- Learning ---
@@ -103,15 +102,15 @@ module KalavaraStash
       message_id = query.message.message_id
       # Telegram sends very old messages without their text.
       change = ChangeButtons.read(query.message.respond_to?(:text) ? query.message.text : nil)
-      return edit(chat_id, message_id, OLD_QUESTION) unless change
+      return edit(chat_id, message_id, Texts["tree.old_question"]) unless change
       return refuse_change(chat_id, message_id, change) if choice == "no"
-      return reply(chat_id, SortActions::BUSY) if @sorting
-      return edit(chat_id, message_id, OLD_QUESTION) unless still_possible?(change)
+      return reply(chat_id, Texts["sort.busy"]) if @sorting
+      return edit(chat_id, message_id, Texts["tree.old_question"]) unless still_possible?(change)
       return split_branch(chat_id, message_id, change) if change.kind == :split
 
       change_branch(change.from, change.to)
       from, to = [change.from, change.to].map { |path| Taxonomy.text(path) }
-      edit(chat_id, message_id, change.kind == :merge ? "✅ Merged \"#{from}\" into \"#{to}\"." : "✅ \"#{from}\" is now \"#{to}\".")
+      edit(chat_id, message_id, Texts[change.kind == :merge ? "tree.merged" : "tree.moved", from: from, to: to])
     end
 
     def still_possible?(change)
@@ -128,7 +127,7 @@ module KalavaraStash
                 else "move it to \"#{Taxonomy.text(change.to)}\""
                 end
       remember_rule("Keep the branch \"#{from}\" as it is: do not #{refused}.")
-      edit(chat_id, message_id, "OK, \"#{from}\" stays as it is.")
+      edit(chat_id, message_id, Texts["tree.refused", branch: from])
     end
 
     # When Notion fails in the middle, the question stays and "Yes" moves the rest.

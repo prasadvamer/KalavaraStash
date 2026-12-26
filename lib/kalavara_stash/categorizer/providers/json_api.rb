@@ -22,7 +22,7 @@ module KalavaraStash
         end
         [response.code.to_i, parse_hash(response.body)]
       rescue SystemCallError, SocketError, IOError, Timeout::Error, OpenSSL::SSL::SSLError => e
-        raise Error, "Could not reach #{name} (#{e.class})."
+        raise Error, Texts["ai_errors.unreachable", name: name, reason: e.class]
       end
 
       # read_timeout starts again with every byte, so the wait for a backup needs a real limit.

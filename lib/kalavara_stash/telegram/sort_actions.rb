@@ -2,15 +2,12 @@ require_relative "../categorizer/categorizer"
 require_relative "../categorizer/taxonomy"
 require_relative "../links/plain_text"
 require_relative "../notion/notion_store"
+require_relative "../texts"
 
 module KalavaraStash
   # The part of MessageHandler that sorts saved links again: /reclassify, and splitting a
   # crowded branch into groups. Both ask the AI once for each link, in the background.
   module SortActions
-    BUSY = "I am still sorting links. Please wait until that is done.".freeze
-    QUESTION = "🔁 Sort saved links again?".freeze
-    EVERYTHING = "everything".freeze
-
     # Free plans allow about 20 requests a minute, so we wait between two links, and
     # longer when the AI says that it was too fast.
     PAUSE = 4 # seconds
@@ -30,29 +27,24 @@ module KalavaraStash
 
     # args: nothing, or the names of a branch
     def ask_to_sort(chat_id, args)
-      return reply(chat_id, BUSY) if @sorting
+      return reply(chat_id, Texts["sort.busy"]) if @sorting
 
       path, rest = args.empty? ? [[], ""] : @taxonomy.split_query(args)
-      return reply(chat_id, "No category \"#{args}\". Send /categories to see all.") if path.nil? || !rest.empty?
+      return reply(chat_id, Texts["sort.no_category", name: args]) if path.nil? || !rest.empty?
 
       items = @store.all_in(path)
-      return reply(chat_id, "There are no links to sort.") if items.empty?
+      return reply(chat_id, Texts["sort.no_links"]) if items.empty?
 
       old = items.count { |item| !item.has_path }
       minutes = (items.size * (PAUSE + 5) / 60.0).ceil
-      reply(chat_id, <<~TEXT.strip, reply_markup: sort_buttons(items.size, old))
-        #{QUESTION}
-        Branch: #{path.empty? ? EVERYTHING : Taxonomy.text(path)}
-        Links: #{items.size}, from everybody who uses this bot
-
-        The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. This needs #{items.size} AI requests and about #{minutes} min.
-      TEXT
+      branch = path.empty? ? Texts["sort.everything"] : Taxonomy.text(path)
+      reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, minutes: minutes], reply_markup: sort_buttons(items.size, old))
     end
 
     # old: links that were never sorted into the tree with 4 levels
     def sort_buttons(all, old)
-      rows = [[sort_button("Yes, all #{all}", "all"), sort_button("No", "no")]]
-      rows.unshift([sort_button("Only the #{old} not sorted yet", "new")]) if old.positive? && old < all
+      rows = [[sort_button(Texts["sort.all_button", count: all], "all"), sort_button(Texts["sort.no_button"], "no")]]
+      rows.unshift([sort_button(Texts["sort.rest_button", count: old], "new")]) if old.positive? && old < all
       { inline_keyboard: rows }
     end
 
@@ -61,19 +53,19 @@ module KalavaraStash
     def press_sort_button(query, choice)
       chat_id = query.message.chat.id
       message_id = query.message.message_id
-      return edit(chat_id, message_id, "OK, nothing was changed.") if choice == "no"
-      return reply(chat_id, BUSY) if @sorting
+      return edit(chat_id, message_id, Texts["sort.nothing_changed"]) if choice == "no"
+      return reply(chat_id, Texts["sort.busy"]) if @sorting
 
       # Telegram sends very old messages without their text.
       text = query.message.text if query.message.respond_to?(:text)
-      name = text.to_s[/\A#{Regexp.escape(QUESTION)}\nBranch: (.+)$/, 1]
-      path = name == EVERYTHING ? [] : Taxonomy.path(name)
-      return edit(chat_id, message_id, BrainActions::OLD_QUESTION) if name.nil? || (path.any? && !@taxonomy.branch?(path))
+      name = text.to_s.match(Texts.pattern("sort.ask", last: :branch))&.[](:branch)
+      path = name == Texts["sort.everything"] ? [] : Taxonomy.path(name)
+      return edit(chat_id, message_id, Texts["tree.old_question"]) if name.nil? || (path.any? && !@taxonomy.branch?(path))
 
       items = @store.all_in(path)
       items = items.reject(&:has_path) if choice == "new"
       tree = tree_without(items)
-      sort_in_background(chat_id, message_id, items, "Sorting #{name}") { |item| sort_again(item, tree) }
+      sort_in_background(chat_id, message_id, items, Texts["sort.title_sorting", branch: name]) { |item| sort_again(item, tree) }
     end
 
     # What the AI sees while we sort: the old places of these links are left out, so that it
@@ -127,7 +119,7 @@ module KalavaraStash
     # groups that the user said yes to.
     def split_branch(chat_id, message_id, change)
       items = @store.all_in(change.from).select { |item| item.path == change.from }
-      sort_in_background(chat_id, message_id, items, "Splitting #{Taxonomy.text(change.from)}") do |item|
+      sort_in_background(chat_id, message_id, items, Texts["sort.title_splitting", branch: Taxonomy.text(change.from)]) do |item|
         put_in_group(item, change)
       end
     end
@@ -154,16 +146,16 @@ module KalavaraStash
     # The block sorts one link and returns :moved or :same.
     def sort_in_background(chat_id, message_id, items, title, &work)
       @sorting = true
-      show_progress = ->(done) { edit(chat_id, message_id, "🔁 #{title}: #{done} of #{items.size}") }
+      show_progress = ->(done) { edit(chat_id, message_id, Texts["sort.progress", title: title, done: done, count: items.size]) }
       show_progress.call(0)
       @background.call do
         counts, problem = sort_each(items, show_progress, work)
         @logger.info("#{title}: #{counts}#{" (#{problem})" if problem}")
-        edit(chat_id, message_id, "🔁 #{title}: #{problem ? 'stopped' : 'finished'}")
+        edit(chat_id, message_id, Texts[problem ? "sort.stopped" : "sort.finished", title: title])
         reply(chat_id, sort_summary(counts, items.size, problem))
       rescue StandardError => e
         @logger.error("Sorting: #{e.class} at #{e.backtrace&.first}") # the message can contain the bot token
-        reply(chat_id, "Something went wrong while sorting. The links that are done stay done. Send /reclassify to continue.")
+        reply(chat_id, Texts["sort.error"])
       ensure
         @sorting = false
       end
@@ -205,14 +197,11 @@ module KalavaraStash
     end
 
     def sort_summary(counts, size, problem)
-      parts = { moved: "moved", same: "already in the right place", gone: "deleted in the meantime", failed: "failed" }
-              .filter_map { |result, words| "#{counts[result]} #{words}" if counts[result].positive? }
-      done = counts.values.sum
-      lines = [problem ? "⏸ I stopped after #{done} of #{size} links." : "✅ Done, #{size} links.", *parts.map { |part| "• #{part}" }]
-      lines << problem if problem
-      lines << "Send /reclassify later and choose \"not sorted yet\" for the rest." if problem
-      lines << "See the new tree with /categories."
-      lines.join("\n")
+      details = %i[moved same gone failed].select { |result| counts[result].positive? }
+                                          .map { |result| Texts["sort.#{result}", count: counts[result]] }.join("\n")
+      return Texts["sort.result", count: size, details: details] unless problem
+
+      Texts["sort.result_stopped", done: counts.values.sum, count: size, details: details, problem: problem]
     end
   end
 end

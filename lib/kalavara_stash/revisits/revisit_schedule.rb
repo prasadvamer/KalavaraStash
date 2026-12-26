@@ -1,4 +1,5 @@
 require "date"
+require_relative "../texts"
 
 module KalavaraStash
   # When a revisit is sent: on its day at 10:00, and again at 18:00 if it is not done.
@@ -52,7 +53,7 @@ module KalavaraStash
     # "Tue 15 Dec 2026, 10:00 JST"
     def describe(due, time)
       hour = first_status(due, time) == MORNING_SENT ? EVENING : MORNING
-      "#{due.strftime('%a %-d %b %Y')}, #{hour}:00 JST"
+      Texts["revisits.when", date: due.strftime(Texts["dates.long"]), hour: hour]
     end
   end
 end

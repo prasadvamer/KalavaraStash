@@ -1,6 +1,7 @@
 require "fileutils"
 require "json"
 require "time"
+require_relative "../texts"
 
 module KalavaraStash
   # Remembers the most recent error of the AI, the web search or Notion, for /ai. It is kept
@@ -39,7 +40,7 @@ module KalavaraStash
 
     # Safe to show, short, and without the name of the service, because /ai shows it in front.
     def clean(service, message)
-      text = message.to_s.gsub(SECRETS, "[hidden]").gsub(/\s+/, " ").strip
+      text = message.to_s.gsub(SECRETS) { Texts["status.hidden"] }.gsub(/\s+/, " ").strip
       text.delete_prefix("#{service} ").sub(" of #{service}", "").delete_suffix(" Try again later.").delete_suffix(".")[0, MESSAGE_LIMIT]
     end
 

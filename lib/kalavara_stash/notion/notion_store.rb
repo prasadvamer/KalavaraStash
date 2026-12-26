@@ -1,5 +1,6 @@
 require_relative "notion_database"
 require_relative "../categorizer/taxonomy"
+require_relative "../texts"
 
 module KalavaraStash
   # Saves links and texts to a Notion database and reads them back.
@@ -15,7 +16,7 @@ module KalavaraStash
       def text? = url.to_s.empty?
 
       # For the lists
-      def address = text? ? "📝 Text" : url
+      def address = text? ? Texts["general.text_address"] : url
     end
 
     # One column for each level of the tree.

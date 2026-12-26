@@ -1,6 +1,7 @@
 require "json"
 require "net/http"
 require "uri"
+require_relative "../texts"
 
 module KalavaraStash
   # What our Notion databases have in common: the columns, reading rows and the HTTP calls.
@@ -169,23 +170,22 @@ module KalavaraStash
 
       JSON.parse(response.body)
     rescue SystemCallError, SocketError, IOError, Timeout::Error, OpenSSL::SSL::SSLError => e
-      raise Error, "Could not reach Notion (#{e.class})."
+      raise Error, Texts["notion_errors.unreachable", reason: e.class]
     rescue JSON::ParserError
-      raise Error, "Notion sent an unreadable answer."
+      raise Error, Texts["notion_errors.unreadable"]
     end
 
     def error_message(response)
       case response.code
-      when "401" then "Notion rejected the token. Check NOTION_TOKEN."
-      when "404" then "Notion cannot find the database. Check #{@setting}, and that the " \
-                      "database is connected to your integration (... menu -> Connections)."
+      when "401" then Texts["notion_errors.wrong_token"]
+      when "404" then Texts["notion_errors.not_found", setting: @setting]
       else
         details = begin
           JSON.parse(response.body)["message"]
         rescue JSON::ParserError
           nil
         end
-        "Notion error #{response.code}: #{details}"
+        Texts["notion_errors.other", status: response.code, details: details]
       end
     end
   end

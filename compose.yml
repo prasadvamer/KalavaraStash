@@ -18,6 +18,8 @@ services:
           action: restart
         - path: ./config
           action: restart
+          ignore:
+            - message_formats.yml # the bot reads it again without a restart
         - path: ./bot.rb
           action: restart
         - path: ./Gemfile

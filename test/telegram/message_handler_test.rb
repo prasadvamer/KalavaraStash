@@ -148,7 +148,7 @@ module KalavaraStash
     def test_asks_when_nothing_is_known_and_uses_the_next_message
       @handler.handle(incoming("https://www.instagram.com/reel/ABC/"))
       assert_empty @categorizer.calls
-      assert @api.last_text.start_with?(MessageHandler::QUESTION)
+      assert @api.last_text.start_with?("What is this about? Send a few words.\n")
 
       @handler.handle(incoming("appam recipe"))
       assert_equal "https://www.instagram.com/reel/ABC/", @store.saved.first[:url]
@@ -157,7 +157,7 @@ module KalavaraStash
 
     def test_reply_to_the_question_works_after_a_restart
       question = { message_id: 5, date: 0, chat: { id: 10, type: "private" },
-                   text: "#{MessageHandler::QUESTION}\nhttps://www.instagram.com/reel/ABC/" }
+                   text: "What is this about? Send a few words.\nhttps://www.instagram.com/reel/ABC/" }
       new_handler.handle(incoming("appam recipe", reply_to_message: question))
       assert_equal "https://www.instagram.com/reel/ABC/", @store.saved.first[:url]
     end
@@ -290,14 +290,14 @@ module KalavaraStash
     end
 
     def test_messages_that_are_not_a_text_to_save
-      { "● 👤 Old Name" => MessageHandler::OLD_KEYBOARD, "👥 Both" => MessageHandler::OLD_KEYBOARD }.each do |text, answer|
+      ["● 👤 Old Name", "👥 Both"].each do |text|
         @handler.handle(incoming(text))
-        assert_equal answer, @api.last_text
+        assert_equal "This button is old. Here are the new ones.", @api.last_text
       end
       without_text = incoming("x").to_h.except(:text)
       [{}, { caption: "my lunch" }].each do |content| # for example a sticker, and a photo
         @handler.handle(Telegram::Bot::Types::Message.new(**without_text, **content))
-        assert_equal MessageHandler::NOTHING_TO_SAVE, @api.last_text
+        assert_equal "Send me a link or a text to save. /help shows what I can do.", @api.last_text
       end
       ["🕒 Recent", "❓ Help", "○ 👤 Mine", "/recent"].each { |text| @handler.handle(incoming(text)) }
       assert_empty @store.saved
@@ -419,7 +419,7 @@ module KalavaraStash
       assert_equal ["All (1)", "Break Fast (1)", "⬅ Categories"], inline_labels
 
       press("yes:#{PLAIN_ID}") # pressed twice
-      assert_equal MessageHandler::ALREADY_DELETED, @api.edited.last[:text]
+      assert_equal "This link is already deleted.", @api.edited.last[:text]
       assert_equal 1, @store.trashed.size
     end
 
@@ -528,7 +528,7 @@ module KalavaraStash
 
     def test_help_button
       say("❓ Help")
-      assert_equal MessageHandler::HELP.strip, @api.last_text.strip
+      assert @api.last_text.start_with?("KalavaraStash\n\nSend me a link (Instagram, YouTube or any website) or a text")
     end
 
     def test_strangers_cannot_use_the_buttons
@@ -588,7 +588,7 @@ module KalavaraStash
 
     def test_old_menu
       press("subs:00000000:0:0")
-      assert_equal MessageHandler::OLD_MENU, @api.last_text
+      assert_equal "This menu is old. Tap 🗂 Categories again. If that does not help, send /refresh.", @api.last_text
     end
 
     def test_pressing_the_selected_person_does_nothing
@@ -665,18 +665,15 @@ module KalavaraStash
     end
 
     def test_every_command_has_the_same_icon_everywhere
-      icons = MessageHandler::COMMANDS.transform_values { |description| description.split.first }
+      icons = MessageHandler.menu.transform_values { |description| description.split.first }
       icons.each { |command, icon| assert_match(/\A\p{Emoji}/, icon, command) }
       assert_equal icons.size, icons.values.uniq.size
 
-      in_help = MessageHandler::HELP.scan(%r{^(\S+) /(\w+).* - })
+      in_help = Texts["help.message"].scan(%r{^(\S+) /(\w+).* - })
       assert_equal icons.keys.sort - ["start"], in_help.map(&:last).uniq.sort
       in_help.each { |icon, command| assert_equal icons[command], icon, command }
 
-      { "recent" => BottomKeyboard::RECENT, "categories" => BottomKeyboard::CATEGORIES,
-        "search" => BottomKeyboard::SEARCH, "help" => BottomKeyboard::HELP }.each do |command, label|
-        assert_equal icons[command], label.split.first
-      end
+      BottomKeyboard::PAGES.each { |page| assert_equal icons[page], Texts["keyboard.#{page}"].split.first }
     end
 
     # --- Tailored mode ---
@@ -688,7 +685,7 @@ module KalavaraStash
 
     def test_without_tailored_mode_nobody_is_greeted
       say("/start")
-      assert_equal MessageHandler::HELP.strip, @api.last_text.strip
+      assert @api.last_text.start_with?("KalavaraStash\n\nSend me a link (Instagram, YouTube or any website) or a text")
       assert_includes @api.last_text, "Everyone shares the same categories."
     end
 

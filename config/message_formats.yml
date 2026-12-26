@@ -1,0 +1,689 @@
+# Every text, icon and button label that the bot shows in Telegram.
+#
+# How to change a text:
+#   - Edit it here and save. The bot reads the file again by itself, no restart is needed.
+#     (On Render: commit and push the change instead.)
+#   - Change only the text on the right side, never the name on the left side.
+#   - {name} is replaced by a value. A wrong name such as {nmae} stays visible in the message.
+#   - [ ... ] is optional: it disappears when a value inside it is not known. Square brackets
+#     without a {value} inside are normal text.
+#   - Put a short text in "quotes". Write \" for a quote inside it.
+#   - Put a text with several lines below a | and indent every line.
+#
+# When the file has a mistake, the bot keeps the last good text and writes the mistake to the
+# log. Only when the bot starts, the file must be correct.
+#
+# After a change, one test fails until you accept the new texts, see "Texts" in the README.
+#
+# Above each text: when it is shown, and a sample when the text alone does not show it.
+#
+# Not in this file: the words that people type (/recent, mine, all, "3d"), the names of
+# categories, what the bot tells the AI, the log, and messages that stop the bot at the start.
+
+# --- General -------------------------------------------------------------------------------
+
+general:
+  # When: somebody who is not in ALLOWED_USER_IDS writes to the bot.
+  private_bot: "Sorry, KalavaraStash is a private bot."
+
+  # When: /myid
+  # Your Telegram user id: 111
+  my_id: "Your Telegram user id: {id}"
+
+  # When: a command that does not exist.
+  unknown_command: "I don't know that command. Try /help"
+
+  # When: a message that cannot be saved, for example a photo or a sticker.
+  nothing_to_save: "Send me a link or a text to save. /help shows what I can do."
+
+  # When: an unexpected error. The details are in the log.
+  error: "Something went wrong. Please try again."
+
+  # When: Notion does not work. {problem} is one of the texts in notion_errors.
+  # Notion problem: Notion rejected the token. Check NOTION_TOKEN.
+  notion_problem: "Notion problem: {problem}"
+
+  # When: /refresh. The guides and rules are only there with the Stash Brain.
+  # Reloaded: 12 categories, 5 guides and 3 rules.
+  refreshed: "Reloaded: {categories} categories[, {guides} guides and {rules} rules]."
+
+  # When: the name of a person is not known.
+  # User 111
+  unknown_user: "User {id}"
+
+  # When: in lists, in the place where a link has its address.
+  text_address: "📝 Text"
+
+  # When: in the empty input field, while the bot waits for a few words.
+  few_words: "A few words"
+
+# Small words between names: "Person A, Person B and Person C"
+words:
+  and: "and"
+  or: "or"
+  ampersand: "&"
+
+who:
+  # When: /who, above the names.
+  heading: "Who uses this bot:"
+
+  # When: the same in tailored mode. {count} is the word below for two people, or a number.
+  # This bot is just for you two:
+  heading_tailored: "This bot is just for you {count}:"
+  two: "two"
+
+  # When: one line for each person.
+  # • Person A
+  person: "• {name}"
+
+# --- Menu, /start and /help ----------------------------------------------------------------
+
+# When: in the menu button of Telegram. Start each one with an icon, the same one as in
+# help.message and on the buttons at the bottom.
+commands:
+  start: "🚀 Show buttons and help"
+  recent: "🕒 Latest links"
+  categories: "🗂 Browse categories"
+  search: "🔍 Search saved links"
+  revisits: "⏰ Links to revisit"
+  unwatched: "👀 Links not done yet"
+  watched: "✅ Links marked as done"
+  delete: "🗑 Delete the link you reply to"
+  who: "🙋 Who uses this bot"
+  ai: "🤖 Status of the AI and services"
+  reclassify: "🔁 Sort saved links again"
+  refresh: "🔄 Reload after editing Notion"
+  myid: "🆔 Your Telegram user id"
+  help: "❓ How to use this bot"
+
+help:
+  # When: /start. {help} is the whole text of help.message. The greeting is only there in
+  # tailored mode.
+  # Hi Person A! 👋
+  start: |
+    [Hi {name}! 👋
+
+    ]{help}
+
+  # When: /help and the Help button. The values are the texts below it.
+  message: |
+    {title}
+
+    Send me a link (Instagram, YouTube or any website) or a text, and I will categorise it and save it to Notion. You can add a short note in the same message as a link.
+
+    You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link or text. I send it to you at 10:00 (Japan time), and again at 18:00 if you did not press Done.
+
+    Did I get it wrong? Tap ✏️ Fix under the "Saved" message and tell me what to change.
+
+    Everything below works for links and for texts.
+
+    Use the buttons at the bottom:
+    🕒 Recent - the latest links
+    🗂 Categories - tap through the category tree to the links
+    🔍 Search - I ask for a word
+    {choice} ● marks your choice.
+
+    You can also type commands. They open the same pages:
+    🗂 /categories - all categories
+    🗂 /categories Food - open one category, or a deeper one: /categories AI Agents
+    🕒 /recent - the latest links
+    🔍 /search <word> - search titles, summaries and notes
+    ⏰ /revisits - the links you want to revisit
+    👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies. Tap ✅ under a list to mark a link as done
+    ✅ /watched - links you marked as done
+    🗑 /delete - reply with this to a "Saved" message to delete that link
+    🙋 /who - who uses this bot
+    🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
+    🔄 /refresh - reload categories after you edit Notion
+    🤖 /ai - do the AI, web search and Notion work, and how much is used
+    🆔 /myid - your Telegram user id
+    ❓ /help - this message
+
+    Add "mine", "{all}" or @Name to /categories, /recent, /search, /unwatched and /watched to choose whose links you see:
+    /categories Food mine
+    /search pasta @{name}
+
+    Under a list, ⏰ sets a revisit for your own link and 📌 for the link of {other}. Only you get it.
+
+    The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
+
+    {sharing}
+
+  # When: {title} in help.message. The second one is for tailored mode.
+  # KalavaraStash for Person A & Person B
+  title: "KalavaraStash"
+  title_tailored: "KalavaraStash for {names}"
+
+  # When: {choice} in help.message: normally, in tailored mode for two people, and for more.
+  # 👤 Person A and 👤 Person B - tap a name to turn their links on or off. ...
+  # 👥 All of us, 👤 Person A, 👤 Person B or 👤 Person C - whose links you see.
+  choice: "👥 All or 👤 Mine - everyone's links, or only yours."
+  choice_two: "{names} - tap a name to turn their links on or off. With both off, you see both."
+  choice_more: "{names} - whose links you see."
+
+  # When: {sharing} in help.message. The second one is for tailored mode.
+  # You and Person B share the same categories.
+  sharing: "Everyone shares the same categories."
+  sharing_tailored: "{names} share the same categories."
+  you: "You"
+
+  # When: {name} and {other} in help.message, without tailored mode.
+  example_name: "PersonB"
+  somebody_else: "somebody else"
+
+# --- Buttons at the bottom of the chat -----------------------------------------------------
+
+# Pressing one of these buttons sends its text to the bot. Phones show the old buttons until
+# the next message of the bot, so see old_keyboard below before you change one.
+keyboard:
+  recent: "🕒 Recent"
+  categories: "🗂 Categories"
+  search: "🔍 Search"
+  help: "❓ Help"
+  all: "👥 All"
+  mine: "👤 Mine"
+
+  # When: in tailored mode, instead of the two above.
+  # 👤 Person A
+  all_of_us: "👥 All of us"
+  person: "👤 {name}"
+
+  # When: in front of the buttons that choose whose links to show: chosen, and not chosen.
+  # ● 👥 All
+  # ○ 👤 Mine
+  chosen: "● {label}"
+  not_chosen: "○ {label}"
+
+  # When: in the empty input field above the buttons.
+  placeholder: "Send a link or a text"
+
+  # When: a button that the bot does not know any more, for example after a name was changed.
+  old: "This button is old. Here are the new ones."
+
+# These are never shown. They are all labels that a phone may still send, one on each line.
+# When you change a label above, add the new one here too and keep the old one. Otherwise the
+# bot saves the text of the old button as if it was a message for Notion.
+old_keyboard:
+  recent: |
+    🕒 Recent
+  categories: |
+    🗂 Categories
+  search: |
+    🔍 Search
+  help: |
+    ❓ Help
+  all: |
+    👥 All
+    👥 Show all
+  mine: |
+    👤 Mine
+    👤 Show mine
+  # In tailored mode
+  all_of_us: |
+    👥 All of us
+    👥 Both
+
+# When: somebody chose whose links to show. {word} is "now" or "already" from below.
+# 👥 Now showing everyone's links.
+choice:
+  now: "Now"
+  already: "Already"
+  all: "👥 {word} showing everyone's links."
+  mine: "👤 {word} showing only your links."
+  person: "👤 {word} showing only links from {name}."
+
+  # When: all links in tailored mode, for two people and for more.
+  all_two: "👥 {word} showing links from both of you."
+  all_more: "👥 {word} showing links from all of you."
+
+  # When: "@Name" in a command does not work.
+  # I don't know @Anna. Known names: @Person A, @Person B
+  same_name: "More than one person is called {name}. Give them different names in USER_NAMES."
+  unknown_name: "I don't know {name}. Known names: {names}"
+
+# --- Saving --------------------------------------------------------------------------------
+
+saved:
+  # When: a link or a text was saved. The first word is a link to the page in Notion.
+  # The lines in [ ] are only there when they are needed.
+  #
+  # Saved: Recipes > Breakfasts
+  # How to make soft appam.
+  # (Not sure about this one. Tap ✏️ Fix to correct me.)
+  # ⏰ Revisit: Tue 15 Dec 2026, 10:00 JST
+  message: |
+    Saved: {place}
+    {summary}[
+    {not_sure}][
+    ⏰ Revisit: {revisit}][
+    {revisit_failed}]
+  not_sure: "(Not sure about this one. Tap ✏️ Fix to correct me.)"
+  revisit_failed: "(I could not set the revisit. Please choose a day below.)"
+
+  # When: {summary} when the AI did not work. {problem} is one of the texts in ai_errors.
+  # Could not reach Claude. Saved without a category.
+  without_ai: "{problem} Saved without a category."
+
+  # When: the bot cannot read a page. Keep {url}: the bot reads it from here again.
+  # What is this about? Send a few words.
+  # https://www.instagram.com/reel/...
+  ask_about: |
+    What is this about? Send a few words.
+    {url}
+
+  # Under a "Saved" message
+  fix_button: "✏️ Fix"
+  delete_button: "🗑 Delete"
+
+fix:
+  # When: the Fix button. {example} is the text below. It is also sent alone, to ask again.
+  # What should I change about "Appam"?
+  # Send it in your own words, for example: "This is about the movie, put it in Movies".
+  ask: |
+    What should I change about "{title}"?
+    {example}
+  example: "Send it in your own words, for example: \"This is about the movie, put it in Movies\"."
+
+  # When: a link was fixed. {remembered} is only there with the Stash Brain. The first word is
+  # a link to the page in Notion.
+  # Saved: Movies
+  # A film about a cook.
+  # ✏️ Fixed. I will remember this.
+  done: |
+    Saved: {place}
+    {summary}
+    ✏️ Fixed.[ {remembered}]
+  remembered: "I will remember this."
+
+  # When: the AI did not work. {problem} is one of the texts in ai_errors.
+  failed: "{problem} Nothing was changed. Send your correction again to retry."
+
+  # When: the link belongs to somebody else.
+  not_yours: "Only {name} can fix this link."
+
+delete:
+  # When: before a link is deleted, with the two buttons.
+  # Delete "Appam"?
+  ask: "Delete \"{title}\"?"
+  yes_button: "Yes, delete"
+  no_button: "No"
+
+  done: |
+    Deleted "{title}".
+    You can restore it from the Trash in Notion for 30 days.
+  kept: "Not deleted."
+
+  # When: the link is gone. Also for the other buttons of a link.
+  already_deleted: "This link is already deleted."
+
+  # When: the link belongs to somebody else.
+  not_yours: "Only {name} can delete this link. You can delete only your own links."
+
+  # When: /delete, but not as a reply to a "Saved" message.
+  how: "Reply with /delete to one of my \"Saved\" messages. For older links, use the 🗑 buttons under /recent mine or /search."
+
+# --- Lists of links and categories ---------------------------------------------------------
+
+lists:
+  # When: the first line of every list. {group} is only there for unwatched and watched, and
+  # the page from the second one on.
+  # 👀 Unwatched: Movies (only mine), page 2
+  heading: "[{group}: ]{title} ({whose})[, page {page}]"
+
+  # When: {title} in the heading. Keep {word}: the bot reads it from here again.
+  # Results for "pasta"
+  # Only in Technology > AI
+  latest: "Latest links"
+  categories: "Categories"
+  search: "Results for \"{word}\""
+  only_in: "Only in {category}"
+
+  # When: {whose} in the heading.
+  everyone: "everyone"
+  only_mine: "only mine"
+  only_person: "only {name}"
+
+  # When: {group} in the heading, and on the buttons for the two groups.
+  # 👀 Unwatched (3)
+  unwatched: "👀 Unwatched"
+  watched: "✅ Watched"
+  group_button: "{group}[ ({count})]"
+
+  # When: one link in a list.
+  # 1️⃣ Appam — Person A
+  # Recipes > Breakfasts
+  # https://example.com
+  item: |
+    {number} {title} — {name}
+    {category}
+    {address}
+
+  # When: a list without links.
+  # Results for "pasta" (everyone): nothing found.
+  empty: "{heading}: nothing found."
+
+  # When: a page with buttons for categories.
+  choose: |
+    {heading}
+    Tap one to open it.
+
+  # When: nothing was saved yet.
+  nothing_saved: "Nothing saved yet. Send me a link or a text!"
+
+  # When: the Search button, or /search without a word.
+  ask_word: "What should I search for?"
+
+  # When: /categories with a name that does not exist. The categories are shown below it.
+  # No sub-category "Soups" in Recipes.
+  no_category: "No category \"{name}\"."
+  no_sub_category: "No sub-category \"{name}\" in {category}."
+
+  # When: a button of an old list. {button} is the Categories button at the bottom.
+  old_menu: "This menu is old. Tap {button} again. If that does not help, send /refresh."
+
+# The buttons under the lists. Telegram cuts long ones.
+list_buttons:
+  # All (12)
+  all: "All ({count})"
+  only_here: "Only here ({count})"
+  # Recipes (4)
+  category: "{name} ({count})"
+
+  # The person or the group that is chosen now
+  # ✓ Person A
+  chosen: "✓ {label}"
+
+  back: "◀ Back"
+  next: "Next ▶"
+  to_categories: "⬅ Categories"
+  # ⬅ Recipes
+  up: "⬅ {name}"
+
+  # For one link of the list. {number} is its number.
+  # 🗑 1️⃣
+  delete: "🗑 {number}"
+  done: "✅ {number}"
+  # A revisit for an own link, and for the link of somebody else
+  revisit: "⏰ {number}"
+  revisit_other: "📌 {number}"
+
+# --- Revisits ------------------------------------------------------------------------------
+
+revisits:
+  # When: there is no database for revisits.
+  not_set_up: "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README)."
+
+  # When: a button of a revisit that was deleted, or that belongs to somebody else.
+  gone: "This revisit does not exist any more."
+
+  # When: the revisit button under a list.
+  ask: "When do you want to revisit \"{title}\"?"
+
+  # When: a revisit was set, or removed. {when} is the text below.
+  # ⏰ Revisit set for "Appam": Tue 15 Dec 2026, 10:00 JST
+  set: "⏰ Revisit set for \"{title}\": {when}"
+  none: "No revisit set for \"{title}\"."
+  when: "{date}, {hour}:00 JST"
+
+  # When: the Custom button. The bot waits for a date.
+  # When? Send for example "5 days", "in 2 weeks", ...
+  ask_date: "When? Send for example {examples}."
+  unclear_date: "I don't understand this date. Send for example {examples}."
+  examples: "\"5 days\", \"in 2 weeks\", \"next Monday\", \"24 Dec\" or \"2026-12-24\""
+  too_late: "That time is already over. Send a later date."
+  # In the empty input field
+  placeholder: "5 days"
+
+  # When: the button for a test revisit, see config/features.yml.
+  test_set: "🧪 Test revisit: it comes between {from} and {to} JST."
+  test_off: "The test revisit button is turned off (see config/features.yml)."
+
+  # When: a revisit comes. {heading} is due_heading below, {content} the address or the whole
+  # text. {last} is only there in the evening. Keep {heading} at the start and {last} at the
+  # end: after a tap, the bot changes the heading and removes the last line.
+  #
+  # ⏰ Revisit: Appam (Recipes)
+  # https://example.com
+  # This was the last message about it. Snooze it to hear from me again.
+  due: |
+    {heading} {title} ({category})[
+    {content}][
+    {last}]
+  due_heading: "⏰ Revisit:"
+  last: "This was the last message about it. Snooze it to hear from me again."
+
+  # When: the new heading after a tap on a button of the revisit.
+  # ✅ Done: Appam (Recipes)
+  done_heading: "✅ Done:"
+  snoozed_heading: "😴 Snoozed until {when}:"
+  deleted_heading: "🗑 Revisit deleted:"
+
+  # When: a revisit should come, but its link was deleted.
+  link_deleted: "⏰ The link \"{title}\" was deleted, so you will not get it again."
+
+  # When: /revisits
+  # 1️⃣ Appam
+  # ⏰ Tue 15 Dec 2026
+  # https://example.com
+  list_heading: |
+    Links to revisit
+    ✅ = done, ⏰ = move
+  list_item: |
+    {number} {title}
+    ⏰ {date}
+    {address}
+  no_date: "no date"
+  deleted_address: "(this link was deleted)"
+  empty: "You have no links to revisit."
+
+revisit_buttons:
+  # Under a new "Saved" message
+  three_days: "3 days"
+  friday: "Friday"
+  one_week: "1 week"
+  one_month: "1 month"
+  custom: "Custom"
+  none: "No revisit"
+  # 🧪 Test revisit (1 min)
+  test: "🧪 Test revisit ({minutes} min)"
+
+  # Under a "Saved" message after a choice: with and without a revisit
+  # ⏰ Tue 15 Dec
+  day: "⏰ {date}"
+  no_day: "⏰ Revisit"
+
+  # Under a revisit
+  done: "✅ Done"
+  snooze: "😴 Snooze"
+  delete: "🗑 Delete"
+
+  # After "Snooze", with three_days and one_week from above
+  tomorrow: "Tomorrow"
+  back: "⬅ Back"
+
+# How dates look: %a = Tue, %-d = 5, %b = Dec, %Y = 2026, %H:%M = 09:05, %-H = 9
+dates:
+  # Tue 15 Dec 2026
+  long: "%a %-d %b %Y"
+  # On a button: Tue 15 Dec
+  short: "%a %-d %b"
+  # For the test revisit: 14:05
+  clock: "%H:%M"
+  # In /ai, for the last error: 13 Dec 14:05
+  error: "%-d %b %H:%M"
+  # In /ai, when the free requests start again: 9:00 JST
+  reset: "%-H:%M JST"
+
+# --- Changing the category tree ------------------------------------------------------------
+
+# When: the bot suggests to change the tree. Keep the first line and the values: the bot reads
+# them from the message when somebody presses "Yes".
+tree:
+  # 💡 Merge these branches?
+  # From: Films
+  # To: Movies
+  # Same topic.
+  ask_merge: |
+    💡 Merge these branches?
+    From: {from}
+    To: {to}[
+    {reason}]
+  ask_move: |
+    💡 Move or rename this branch?
+    From: {from}
+    To: {to}[
+    {reason}]
+  ask_split: |
+    💡 Split this branch?
+    Branch: {from}
+    Groups: {to}[
+    {reason}]
+  yes_button: "Yes"
+  no_button: "No"
+
+  # When: after "Yes"
+  # ✅ Merged "Films" into "Movies".
+  merged: "✅ Merged \"{from}\" into \"{to}\"."
+  moved: "✅ \"{from}\" is now \"{to}\"."
+
+  # When: after "No"
+  refused: "OK, \"{branch}\" stays as it is."
+
+  # When: the button of an old question.
+  old_question: "The categories have changed since I asked this."
+
+sort:
+  # When: /reclassify. Keep the first two lines and {branch}: the bot reads it from here again.
+  # {branch} is a category, or the word in "everything" below.
+  ask: |
+    🔁 Sort saved links again?
+    Branch: {branch}
+    Links: {count}, from everybody who uses this bot
+
+    The AI reads each link again, gives it a place in the tree and fills in the details. Titles, summaries, tags and notes stay. This needs {count} AI requests and about {minutes} min.
+  everything: "everything"
+  # Yes, all 12
+  all_button: "Yes, all {count}"
+  # Only when some links were never sorted into the new tree
+  rest_button: "Only the {count} not sorted yet"
+  no_button: "No"
+
+  # When: after "No"
+  nothing_changed: "OK, nothing was changed."
+
+  # When: /reclassify cannot start.
+  busy: "I am still sorting links. Please wait until that is done."
+  no_category: "No category \"{name}\". Send /categories to see all."
+  no_links: "There are no links to sort."
+
+  # When: while it works. {title} is one of the two titles.
+  # 🔁 Sorting Movies: 5 of 12
+  title_sorting: "Sorting {branch}"
+  title_splitting: "Splitting {branch}"
+  progress: "🔁 {title}: {done} of {count}"
+  finished: "🔁 {title}: finished"
+  stopped: "🔁 {title}: stopped"
+
+  # When: all links are done. {details} are the lines below that are needed.
+  # ✅ Done, 12 links.
+  # • 9 moved
+  # • 3 already in the right place
+  # See the new tree with /categories.
+  result: |
+    ✅ Done, {count} links.[
+    {details}]
+    See the new tree with /categories.
+
+  # When: it stopped early. {problem} is one of the texts in ai_errors or notion_errors.
+  result_stopped: |
+    ⏸ I stopped after {done} of {count} links.[
+    {details}]
+    {problem}
+    Send /reclassify later and choose "not sorted yet" for the rest.
+    See the new tree with /categories.
+  moved: "• {count} moved"
+  same: "• {count} already in the right place"
+  gone: "• {count} deleted in the meantime"
+  failed: "• {count} failed"
+
+  # When: an unexpected error.
+  error: "Something went wrong while sorting. The links that are done stay done. Send /reclassify to continue."
+
+# --- /ai -----------------------------------------------------------------------------------
+
+# 🤖 Status, checked just now
+#
+# • AI: OpenRouter (openrouter/free)
+#    Backups: some/model:free
+#    Free requests Today: 5 / 50, resets 9:00 JST
+#    Spent: $0.00 / $5, free tier
+#
+# • Web search: Tavily on, 12 / 1000 monthly limit
+#
+# • Notion: "Links", 120 items
+#
+# Last error: 13 Dec 14:05, OpenRouter: ...
+status:
+  heading: "🤖 Status, checked just now"
+  # One service, and more lines about it
+  line: "• {service}: {text}"
+  detail: "   {text}"
+
+  ai: "AI"
+  ai_model: "{name} ({model})"
+  ai_backups: "Backups: {models}"
+  ai_requests: "Free requests Today: {used} / {limit}, resets {time}"
+  ai_spent: "Spent: {used}[ / {limit}][, {free_tier}]"
+  ai_free_tier: "free tier"
+
+  web_search: "Web search"
+  web_search_on: "{name} on[, {used} / {limit} monthly limit]"
+  web_search_off: "off"
+
+  notion: "Notion"
+  notion_items: "\"{name}\", {count} items"
+
+  # When: a service does not work.
+  # • Notion: error (timeout)
+  error: "error ({reason})"
+  timeout: "timeout"
+  no_connection: "no connection"
+
+  last_error: "Last error: {time}, {service}: {problem}"
+  no_last_error: "Last error: none"
+  # When: in an error, instead of something that looks like a key.
+  hidden: "[hidden]"
+
+# --- Errors of the services ----------------------------------------------------------------
+
+# When: the AI does not work, inside other messages and in /ai. {name} is the service, such as
+# Claude. {details} is what the service says about the error, when it says something.
+ai_errors:
+  # Could not reach Groq (SocketError).
+  unreachable: "Could not reach {name}[ ({reason})]."
+  declined: "{name} declined to classify this link."
+  cut_off: "{name}'s answer was cut off."
+  stopped_early: "{name} stopped early ({reason})."
+  unreadable: "{name} sent an answer that could not be read."
+  unknown_model: "{name} does not know the model {model}."
+  limit: "The free limit (or rate limit) of {name} is reached. Try again later."
+  wrong_key: "{name} rejected the API key.[ {details}]"
+  no_credit: "{name} says there is not enough credit."
+  # Groq error 500. Internal error
+  other: "{name} error {status}.[ {details}]"
+
+# When: Notion does not work, inside general.notion_problem and in /ai.
+notion_errors:
+  wrong_token: "Notion rejected the token. Check NOTION_TOKEN."
+  # {setting} is the name of the setting with the id, such as NOTION_LINKS_DB_ID
+  not_found: "Notion cannot find the database. Check {setting}, and that the database is connected to your integration (... menu -> Connections)."
+  unreachable: "Could not reach Notion ({reason})."
+  unreadable: "Notion sent an unreadable answer."
+  other: "Notion error {status}: {details}"
+
+# When: the web search does not work, only in /ai.
+web_search_errors:
+  wrong_key: "Tavily rejected the key. Check TAVILY_API_KEY."
+  limit: "the limit of Tavily is reached ({status})."
+  no_answer: "no answer ({reason})"
+  other: "Tavily error {status}."

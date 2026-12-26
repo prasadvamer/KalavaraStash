@@ -1,3 +1,5 @@
+require_relative "texts"
+
 module KalavaraStash
   # The people who may use the bot, and the names we show for them.
   #
@@ -34,7 +36,7 @@ module KalavaraStash
     def two? = tailored? && @allowed_ids.size == 2
 
     # "Person A & Person B" or "Person A, Person B & Person C"
-    def all_names = self.class.join(allowed_names, "&")
+    def all_names = self.class.join(allowed_names, Texts["words.ampersand"])
 
     # Everybody except this user.
     def other_names(id) = (@allowed_ids - [id]).map { |other| name(other) }
@@ -57,7 +59,7 @@ module KalavaraStash
       end
     end
 
-    def name(id) = @names[id] || @first_names[id] || "User #{id}"
+    def name(id) = @names[id] || @first_names[id] || Texts["general.unknown_user", id: id]
 
     def allowed_names = @allowed_ids.map { |id| name(id) }
 

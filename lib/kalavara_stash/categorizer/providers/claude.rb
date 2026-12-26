@@ -31,14 +31,14 @@ module KalavaraStash
       rescue Anthropic::Errors::APIStatusError => e
         raise api_error(e.status, e.type)
       rescue Anthropic::Errors::APIConnectionError
-        raise Error, "Could not reach Claude."
+        raise Error, Texts["ai_errors.unreachable", name: name, reason: nil]
       end
 
       # stop_reason says why Claude stopped. Only a complete answer is useful.
       def read_text(message)
         case message.stop_reason
-        when :refusal then raise Error, "Claude declined to classify this link."
-        when :max_tokens then raise Error, "Claude's answer was cut off."
+        when :refusal then raise Error, Texts["ai_errors.declined", name: name]
+        when :max_tokens then raise Error, Texts["ai_errors.cut_off", name: name]
         end
         message.content.find { |block| block.type == :text }&.text
       end

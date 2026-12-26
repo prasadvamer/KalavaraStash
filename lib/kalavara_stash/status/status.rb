@@ -3,6 +3,7 @@ require_relative "../links/web_search"
 require_relative "../log"
 require_relative "../notion/notion_database"
 require_relative "../revisits/revisit_schedule"
+require_relative "../texts"
 require_relative "last_error"
 require_relative "status_http"
 
@@ -29,82 +30,87 @@ module KalavaraStash
 
     # Each check runs in its own thread, so that a slow or broken service does not stop the others.
     def text
-      checks = { "AI" => method(:ai), "Web search" => method(:web_search), NotionDatabase::SERVICE => method(:notion) }
-      threads = checks.map { |label, check| [label, Thread.new { run(label, check) }] }
+      threads = %i[ai web_search notion].map { |service| [service, Thread.new { run(service) }] }
       deadline = Log.clock + @timeout
-      parts = threads.map do |label, thread|
-        thread.join([deadline - Log.clock, 0].max) ? thread.value : failed(label, "timeout")
+      parts = threads.map do |service, thread|
+        thread.join([deadline - Log.clock, 0].max) ? thread.value : failed(service, Texts["status.timeout"])
       end
-      ["🤖 Status, checked just now", *parts, last_error].join("\n\n")
+      [Texts["status.heading"], *parts, last_error].join("\n\n")
     ensure
-      threads&.each { |_label, thread| thread.kill }
+      threads&.each { |_service, thread| thread.kill }
     end
 
     private
 
-    # A check returns the text for its line, and more lines to show below it.
-    def run(label, check)
-      text, *details = check.call
-      ["• #{label}: #{text}", *details.compact.map { |line| "   #{line}" }].join("\n")
+    # service: the name of the check, and of its label in the texts. A check returns the text
+    # for its line, and more lines to show below it.
+    def run(service)
+      text, *details = send(service)
+      [line(service, text), *details.compact.map { |detail| Texts["status.detail", text: detail] }].join("\n")
     rescue *OUR_ERRORS => e
-      failed(label, e.message.include?("Timeout") ? "timeout" : e.message.delete_suffix("."))
+      failed(service, e.message.include?("Timeout") ? Texts["status.timeout"] : e.message.delete_suffix("."))
     rescue StandardError => e
-      failed(label, e.class.name)
+      failed(service, e.class.name)
     end
 
-    def failed(label, reason)
-      @logger.warn("Status: #{label}: #{reason}")
-      @last_error.record({ "AI" => @categorizer.name, "Web search" => WebSearch::SERVICE }.fetch(label, label), reason)
-      label == "Web search" ? "• #{label}: off" : "• #{label}: error (#{reason})"
+    def line(service, text) = Texts["status.line", service: Texts["status.#{service}"], text: text]
+
+    def failed(service, reason)
+      @logger.warn("Status: #{Texts["status.#{service}"]}: #{reason}")
+      @last_error.record({ ai: @categorizer.name, web_search: WebSearch::SERVICE, notion: NotionDatabase::SERVICE }[service], reason)
+      line(service, service == :web_search ? Texts["status.web_search_off"] : Texts["status.error", reason: reason])
     end
 
     def ai
       data = @categorizer.live_status(@http)
       backups = @categorizer.models.drop(1)
-      ["#{@categorizer.name} (#{@categorizer.model})", *("Backups: #{backups.join(', ')}" if backups.any?),
+      [Texts["status.ai_model", name: @categorizer.name, model: @categorizer.model],
+       *(Texts["status.ai_backups", models: backups.join(", ")] if backups.any?),
        *(open_router(data) if @categorizer.is_a?(Categorizer::OpenRouter))]
     end
 
     def open_router(data)
       free = data["free_model_daily_requests"]
       if free.is_a?(Hash) && free["limit"]
-        requests = "Free requests Today: #{number(free['used'].to_i)} / #{number(free['limit'])}, resets #{reset}"
+        requests = Texts["status.ai_requests", used: number(free["used"].to_i), limit: number(free["limit"]), time: reset]
       end
       [requests, spending(data)]
     end
 
     # OpenRouter tells us the limit of this key, but not the balance of the account.
     def spending(data)
-      limit = data["limit"] ? " / #{dollars(data['limit']).delete_suffix('.00')}" : ""
-      "Spent: #{dollars(data['usage'])}#{limit}#{', free tier' if data['is_free_tier']}"
+      Texts["status.ai_spent", used: dollars(data["usage"]),
+                               limit: (dollars(data["limit"]).delete_suffix(".00") if data["limit"]),
+                               free_tier: (Texts["status.ai_free_tier"] if data["is_free_tier"])]
     end
 
     def web_search
-      return ["off"] unless @web_search
+      return [Texts["status.web_search_off"]] unless @web_search
 
       data = @web_search.live_status(@http)
       # The plan counts for the whole account, so it is what stops a search first.
       used, limit = data["account"].values_at("plan_usage", "plan_limit") if data["account"].is_a?(Hash)
-      ["#{WebSearch::SERVICE} on#{", #{used} / #{limit} monthly limit" if used && limit}"]
+      [Texts["status.web_search_on", name: WebSearch::SERVICE, used: used, limit: limit]]
     end
 
     def notion
       info = @store.live_status
-      ["\"#{info[:name]}\", #{number(info[:count])}#{'+' if info[:more]} items"]
+      [Texts["status.notion_items", name: info[:name], count: "#{number(info[:count])}#{'+' if info[:more]}"]]
     end
 
     # "Last error: 13 Dec 14:05, OpenRouter: ..."
     def last_error
       error = @last_error.entry
-      return "Last error: none" unless error
+      return Texts["status.no_last_error"] unless error
 
-      "Last error: #{RevisitSchedule.local(error.time).strftime('%-d %b %H:%M')}, #{error.service}: #{error.message}"
+      Texts["status.last_error", time: RevisitSchedule.local(error.time).strftime(Texts["dates.error"]),
+                                 service: error.service, problem: error.message]
     end
 
     # OpenRouter starts a new day at 00:00 UTC: "9:00 JST"
     def reset
       now = @clock.call.getutc
-      RevisitSchedule.local(Time.utc(now.year, now.month, now.day) + (24 * 60 * 60)).strftime("%-H:%M JST")
+      RevisitSchedule.local(Time.utc(now.year, now.month, now.day) + (24 * 60 * 60)).strftime(Texts["dates.reset"])
     end
 
     def dollars(amount) = format("$%.2f", amount.to_f)

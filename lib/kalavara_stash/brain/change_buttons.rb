@@ -1,4 +1,5 @@
 require_relative "../categorizer/taxonomy"
+require_relative "../texts"
 
 module KalavaraStash
   # The question whether a branch of the category tree should be merged, moved or split.
@@ -10,21 +11,19 @@ module KalavaraStash
     # from: the path of the branch. to: the new path, or the names of the new groups
     Change = Struct.new(:kind, :from, :to)
 
-    HEADINGS = { merge: "💡 Merge these branches?", move: "💡 Move or rename this branch?", split: "💡 Split this branch?" }.freeze
-    QUESTION = /\A(#{Regexp.union(HEADINGS.values)})\n(?:From|Branch): (.+)\n(?:To|Groups): (.+)$/
+    # kind => the key of the question
+    QUESTIONS = { merge: "tree.ask_merge", move: "tree.ask_move", split: "tree.ask_split" }.freeze
 
     module_function
 
     def question(change, reason = nil)
-      from = Taxonomy.text(change.from)
-      names = if change.kind == :split then ["Branch: #{from}", "Groups: #{change.to.join(', ')}"] # names contain no commas
-              else ["From: #{from}", "To: #{Taxonomy.text(change.to)}"]
-              end
-      [HEADINGS[change.kind], *names, *reason].join("\n")
+      to = change.kind == :split ? change.to.join(", ") : Taxonomy.text(change.to) # names contain no commas
+      Texts[QUESTIONS[change.kind], from: Taxonomy.text(change.from), to: to, reason: reason]
     end
 
     def markup
-      { inline_keyboard: [[{ text: "Yes", callback_data: "change:yes" }, { text: "No", callback_data: "change:no" }]] }
+      { inline_keyboard: [[{ text: Texts["tree.yes_button"], callback_data: "change:yes" },
+                           { text: Texts["tree.no_button"], callback_data: "change:no" }]] }
     end
 
     # "yes", "no", or nil if it is not ours.
@@ -32,11 +31,11 @@ module KalavaraStash
 
     # The Change, or nil when the text is not our question.
     def read(text)
-      heading, from, to = text.to_s.match(QUESTION)&.captures
-      return unless heading
-
-      kind = HEADINGS.key(heading)
-      Change.new(kind, Taxonomy.path(from), kind == :split ? to.split(", ") : Taxonomy.path(to))
+      QUESTIONS.each do |kind, key|
+        found = text.to_s.match(Texts.pattern(key, last: :to)) or next
+        return Change.new(kind, Taxonomy.path(found[:from]), kind == :split ? found[:to].split(", ") : Taxonomy.path(found[:to]))
+      end
+      nil
     end
   end
 end

@@ -294,6 +294,22 @@ The file `config/features.yml` contains the settings of some features. It is par
 
 On Render, commit and push the change instead.
 
+## Texts
+
+Every text, icon and button label of the bot is in one file, `config/message_formats.yml`. Above each text you find when it is shown and what it looks like.
+
+- **Change a text:** edit it and save. The bot reads the file again by itself, also for the menu of Telegram, so no restart is needed. On Render, commit and push the change instead.
+- **Values:** `{name}` is replaced by a value. A part in `[ ]` disappears when a value inside it is not known. A wrong name such as `{nmae}` stays visible in the message, so you can find it.
+- **Mistakes:** while the bot runs, it keeps the last good text and writes the mistake to the log. At the start the file must be correct, otherwise the bot stops and says what is wrong.
+- **Buttons at the bottom of the chat:** a phone shows the old ones until the next message of the bot. Before you change such a label a second time, add the first new one under `old_keyboard`.
+- **Questions with buttons** contain values that the bot reads from the message again. After you change such a text, the buttons under older messages can say that they are old. The file says which texts these are.
+
+After a change, one test fails until you accept the new texts. Other tests can contain the old text too, then change it there.
+
+```bash
+docker compose run --rm -e ACCEPT_TEXTS=1 kalavarastash ruby test/texts_test.rb
+```
+
 ## Logs
 
 On your own computer the log shows every message: what came in, what the AI answered, the Notion save and the reply. On Render it shows only the start, the saved links and problems. Choose another level with `LOG_LEVEL` in `.env`: `debug`, `info`, `warn` or `error`. The log never shows tokens, keys or whole messages, only their first 60 characters.
@@ -327,6 +343,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 |---|---|
 | `bot.rb` | Reads the settings and starts polling or webhook mode |
 | `config/features.yml`, `lib/kalavara_stash/features.rb` | Settings of some features |
+| `config/message_formats.yml`, `lib/kalavara_stash/texts.rb` | Every text that the bot shows, and the class that reads it |
 | `lib/kalavara_stash/telegram/message_handler.rb` | Decides what to do with each message and command |
 | `lib/kalavara_stash/links/link_extractor.rb` | Splits a message into links and note |
 | `lib/kalavara_stash/links/plain_text.rb` | Title and information of a text without a link |

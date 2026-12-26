@@ -307,7 +307,7 @@ module KalavaraStash
 
       press("change:yes", text: question[:text]) # pressed twice
       assert_equal 1, @store.moves.size
-      assert_equal BrainActions::OLD_QUESTION, @api.edited.last[:text]
+      assert_equal "The categories have changed since I asked this.", @api.edited.last[:text]
     end
 
     def test_move_a_deeper_branch
@@ -338,7 +338,7 @@ module KalavaraStash
 
     def test_strangers_cannot_change_the_tree
       press("change:yes", from: 2, text: merge_question("Films", "Movies"))
-      press("sort:all", from: 2, text: "#{SortActions::QUESTION}\nBranch: everything")
+      press("sort:all", from: 2, text: "🔁 Sort saved links again?\nBranch: everything")
       assert_empty @store.moves + @categorizer.calls
     end
 
@@ -488,9 +488,9 @@ module KalavaraStash
       answer_with("Movies")
       reclassify_everything
       say("/reclassify")
-      assert_equal SortActions::BUSY, texts.last
+      assert_equal "I am still sorting links. Please wait until that is done.", texts.last
       press("change:yes", text: merge_question("Films", "Movies"))
-      assert_equal SortActions::BUSY, texts.last
+      assert_equal "I am still sorting links. Please wait until that is done.", texts.last
       assert_empty @store.moves
 
       @store.items.shift # deleted while we wait
@@ -507,7 +507,7 @@ module KalavaraStash
       assert_includes texts.last, "Something went wrong while sorting."
       refute_includes @log.string, "secret"
       say("/reclassify")
-      refute_equal SortActions::BUSY, texts.last
+      refute_equal "I am still sorting links. Please wait until that is done.", texts.last
     end
 
     def test_unsorted_links_get_everything_and_unreadable_pages_their_old_texts

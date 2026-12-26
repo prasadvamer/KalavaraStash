@@ -15,6 +15,7 @@ require_relative "sort_actions"
 require_relative "../status/last_error"
 require_relative "../status/status"
 require_relative "../categorizer/taxonomy"
+require_relative "../texts"
 require_relative "../users"
 
 module KalavaraStash
@@ -28,79 +29,13 @@ module KalavaraStash
     # What we want to receive from Telegram.
     UPDATES = %w[message callback_query].freeze
 
-    # The words in %{...} depend on tailored mode, see HELP and #help.
-    HELP_TEMPLATE = <<~TEXT.freeze
-      %{title}
+    # For the menu button of Telegram, in this order. The descriptions are in
+    # config/message_formats.yml, under "commands".
+    COMMANDS = %w[start recent categories search revisits unwatched watched delete who ai reclassify refresh myid help].freeze
 
-      Send me a link (Instagram, YouTube or any website) or a text, and I will categorise it and save it to Notion. You can add a short note in the same message as a link.
+    # { "start" => "🚀 Show buttons and help", ... }
+    def self.menu = COMMANDS.to_h { |command| [command, Texts["commands.#{command}"]] }
 
-      You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link or text. I send it to you at 10:00 (Japan time), and again at 18:00 if you did not press Done.
-
-      Did I get it wrong? Tap ✏️ Fix under the "Saved" message and tell me what to change.
-
-      Everything below works for links and for texts.
-
-      Use the buttons at the bottom:
-      🕒 Recent - the latest links
-      🗂 Categories - tap through the category tree to the links
-      🔍 Search - I ask for a word
-      %{choice} ● marks your choice.
-
-      You can also type commands. They open the same pages:
-      🗂 /categories - all categories
-      🗂 /categories Food - open one category, or a deeper one: /categories AI Agents
-      🕒 /recent - the latest links
-      🔍 /search <word> - search titles, summaries and notes
-      ⏰ /revisits - the links you want to revisit
-      👀 /unwatched - links you did not mark as done yet, by category: /unwatched Movies. Tap ✅ under a list to mark a link as done
-      ✅ /watched - links you marked as done
-      🗑 /delete - reply with this to a "Saved" message to delete that link
-      🙋 /who - who uses this bot
-      🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
-      🔄 /refresh - reload categories after you edit Notion
-      🤖 /ai - do the AI, web search and Notion work, and how much is used
-      🆔 /myid - your Telegram user id
-      ❓ /help - this message
-
-      Add "mine", "%{all}" or @Name to /categories, /recent, /search, /unwatched and /watched to choose whose links you see:
-      /categories Food mine
-      /search pasta @%{name}
-
-      Under a list, ⏰ sets a revisit for your own link and 📌 for the link of %{other}. Only you get it.
-
-      The 🗑 buttons delete a link. You can delete only your own links. They go to the Trash in Notion, where you can restore them for 30 days. Send /refresh after you restore one.
-
-      %{sharing}
-    TEXT
-
-    HELP = format(HELP_TEMPLATE, title: "KalavaraStash", all: "all", name: "PersonB", other: "somebody else",
-                                 choice: "👥 All or 👤 Mine - everyone's links, or only yours.",
-                                 sharing: "Everyone shares the same categories.").freeze
-
-    # For the menu button of Telegram. Each description starts with an icon, the same one
-    # as in HELP and on the bottom keyboard.
-    COMMANDS = {
-      "start" => "🚀 Show buttons and help",
-      "recent" => "🕒 Latest links",
-      "categories" => "🗂 Browse categories",
-      "search" => "🔍 Search saved links",
-      "revisits" => "⏰ Links to revisit",
-      "unwatched" => "👀 Links not done yet",
-      "watched" => "✅ Links marked as done",
-      "delete" => "🗑 Delete the link you reply to",
-      "who" => "🙋 Who uses this bot",
-      "ai" => "🤖 Status of the AI and services",
-      "reclassify" => "🔁 Sort saved links again",
-      "refresh" => "🔄 Reload after editing Notion",
-      "myid" => "🆔 Your Telegram user id",
-      "help" => "❓ How to use this bot"
-    }.freeze
-
-    OLD_MENU = "This menu is old. Tap #{BottomKeyboard::CATEGORIES} again. If that does not help, send /refresh.".freeze
-    QUESTION = "What is this about? Send a few words.".freeze
-    NOTHING_TO_SAVE = "Send me a link or a text to save. /help shows what I can do.".freeze
-    OLD_KEYBOARD = "This button is old. Here are the new ones.".freeze
-    ALREADY_DELETED = "This link is already deleted.".freeze
     # The parts of the AI's answer that go to Notion. The path is added separately.
     ANSWER_FIELDS = %i[title summary tags subject topics year place action key_facts].freeze
     MESSAGE_LIMIT = 4000 # Telegram allows 4096 characters
@@ -146,7 +81,8 @@ module KalavaraStash
 
     # Fills the menu button of Telegram. Call it once at the start.
     def publish_commands
-      commands = COMMANDS.map { |command, description| { command: command, description: description } }
+      @menu_version = Texts.version
+      commands = self.class.menu.map { |command, description| { command: command, description: description } }
       @api.set_my_commands(commands: commands)
     rescue Telegram::Bot::Exceptions::ResponseError, Faraday::Error => e
       @logger.warn("Could not set the command menu (#{e.class})")
@@ -154,6 +90,7 @@ module KalavaraStash
 
     # update: a message or a pressed button (Telegram calls it "callback query")
     def handle(update)
+      publish_commands if @menu_version && @menu_version != Texts.version # the texts were edited
       case update
       when Telegram::Bot::Types::Message
         return unless update.from
@@ -195,12 +132,12 @@ module KalavaraStash
       command, args = parse_command(text)
 
       # /myid works for everybody, so that you can find your id during setup.
-      return reply(chat_id, "Your Telegram user id: #{message.from.id}") if command == "/myid"
+      return reply(chat_id, Texts["general.my_id", id: message.from.id]) if command == "/myid"
 
       # Everybody else stops here: no AI call, no Notion call.
       unless @users.allowed?(message.from.id)
         @logger.info("Refused #{who(message.from)}: not in ALLOWED_USER_IDS")
-        return reply(chat_id, "Sorry, KalavaraStash is a private bot.")
+        return reply(chat_id, Texts["general.private_bot"])
       end
 
       @users.seen(message.from.id, message.from.first_name)
@@ -210,7 +147,8 @@ module KalavaraStash
       fixing = @fixing.delete([chat_id, message.from.id])
       return ask_to_delete_reply(chat_id, message) if command == "/delete"
       return run_command(chat_id, message.from.id, command, args) if command
-      return press_bottom_button(chat_id, message.from.id, text) if BottomKeyboard::PAGES.include?(text)
+      page = BottomKeyboard.page(text)
+      return press_bottom_button(chat_id, message.from.id, page) if page
 
       scopes = BottomKeyboard.scopes(message.from.id, @users, chosen_scope(message.from.id))
       return choose_scope(chat_id, message.from.id, scopes[text]) if scopes.key?(text)
@@ -228,12 +166,12 @@ module KalavaraStash
       reply(chat_id, e.message)
     rescue NotionStore::Error => e
       @logger.error("Notion error while handling #{context}: #{e.message}")
-      reply(chat_id, "Notion problem: #{e.message}")
+      reply(chat_id, Texts["general.notion_problem", problem: e.message])
     rescue StandardError => e
       # Log only the class and place: the message of some errors contains the bot token.
       @logger.error("#{e.class} while handling #{context}, at #{e.backtrace&.first}")
       Log.our_lines(e).drop(1).each { |line| @logger.debug("    from #{line}") }
-      reply(chat_id, "Something went wrong. Please try again.")
+      reply(chat_id, Texts["general.error"])
     end
 
     # "/categories@MyBot Food" -> ["/categories", "Food"]. Returns nil for normal text.
@@ -246,15 +184,17 @@ module KalavaraStash
 
     def run_command(chat_id, user_id, command, args)
       case command
-      when "/start" then reply(chat_id, "#{greeting(user_id)}#{help(user_id)}")
+      when "/start" then reply(chat_id, start(user_id))
       when "/help" then reply(chat_id, help(user_id))
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
         reply(chat_id, @status.text)
       when "/who"
         names = @users.allowed_names
-        heading = @users.tailored? ? "This bot is just for you #{@users.two? ? 'two' : names.size}:" : "Who uses this bot:"
-        reply(chat_id, [heading, *names.map { |name| "• #{name}" }].join("\n"))
+        heading = if @users.tailored? then Texts["who.heading_tailored", count: @users.two? ? Texts["who.two"] : names.size]
+                  else Texts["who.heading"]
+                  end
+        reply(chat_id, [heading, *names.map { |name| Texts["who.person", name: name] }].join("\n"))
       when "/categories", "/recent", "/search", "/unwatched", "/watched" then show(chat_id, user_id, command, args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
@@ -264,26 +204,28 @@ module KalavaraStash
         @users.learn(items)
         @brain&.reload
         @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} categories")
-        reply(chat_id, "Reloaded: #{@taxonomy.size} categories#{", #{@brain.guides.size} guides and #{@brain.rules.size} rules" if @brain}.")
-      else reply(chat_id, "I don't know that command. Try /help")
+        reply(chat_id, Texts["general.refreshed", categories: @taxonomy.size, guides: @brain&.guides&.size, rules: @brain&.rules&.size])
+      else reply(chat_id, Texts["general.unknown_command"])
       end
     end
 
     def help(user_id)
-      return HELP unless @users.tailored?
+      unless @users.tailored?
+        return Texts["help.message", title: Texts["help.title"], all: "all", name: Texts["help.example_name"],
+                                     other: Texts["help.somebody_else"], choice: Texts["help.choice"], sharing: Texts["help.sharing"]]
+      end
 
       others = @users.other_names(user_id)
-      names = @users.allowed_names.map { |name| "👤 #{name}" }
-      choice = if @users.two? then "#{names.join(' and ')} - tap a name to turn their links on or off. With both off, you see both."
-               else "#{Users.join([BottomKeyboard.all_label(@users), *names], 'or')} - whose links you see."
+      names = @users.allowed_names.map { |name| Texts["keyboard.person", name: name] }
+      choice = if @users.two? then Texts["help.choice_two", names: Users.join(names, Texts["words.and"])]
+               else Texts["help.choice_more", names: Users.join([BottomKeyboard.all_label(@users), *names], Texts["words.or"])]
                end
-      format(HELP_TEMPLATE, title: "KalavaraStash for #{@users.all_names}", all: @users.two? ? "both" : "all",
-                            name: others.first, other: Users.join(others, "or"),
-                            choice: choice,
-                            sharing: "#{Users.join(['You', *others], 'and')} share the same categories.")
+      Texts["help.message", title: Texts["help.title_tailored", names: @users.all_names], all: @users.two? ? "both" : "all",
+                            name: others.first, other: Users.join(others, Texts["words.or"]), choice: choice,
+                            sharing: Texts["help.sharing_tailored", names: Users.join([Texts["help.you"], *others], Texts["words.and"])]]
     end
 
-    def greeting(user_id) = ("Hi #{@users.name(user_id)}! 👋\n\n" if @users.tailored?)
+    def start(user_id) = Texts["help.start", name: (@users.name(user_id) if @users.tailored?), help: help(user_id)]
 
     # --- Saving links and texts ------------------------------------------------
 
@@ -303,7 +245,7 @@ module KalavaraStash
 
       url ||= @pending[chat_id]
       return save_text(chat_id, message, found.note, note, due) if url.nil?
-      return reply(chat_id, NOTHING_TO_SAVE) if found.note.empty?
+      return reply(chat_id, Texts["general.nothing_to_save"]) if found.note.empty?
 
       @logger.debug("Note for the link I asked about: #{Log.preview(url, 80)}")
 
@@ -315,8 +257,8 @@ module KalavaraStash
     # line: the message in one line. note, due: the same without a revisit, and its day.
     def save_text(chat_id, message, line, note, due)
       # Photos and files are not saved, so their caption alone is not worth much.
-      return reply(chat_id, NOTHING_TO_SAVE) if message.text.nil? || note.empty?
-      return reply(chat_id, OLD_KEYBOARD) if BottomKeyboard.old_label?(message.text)
+      return reply(chat_id, Texts["general.nothing_to_save"]) if message.text.nil? || note.empty?
+      return reply(chat_id, Texts["keyboard.old"]) if BottomKeyboard.old_label?(message.text)
 
       text = note == line ? message.text.strip : note # with its line breaks, when nothing was cut out
       @logger.debug("No link in the message: saving the text")
@@ -328,7 +270,7 @@ module KalavaraStash
     # from there. This also works after a restart, when @pending is empty again.
     def link_from_question(message)
       question = message.reply_to_message
-      return unless question&.text&.start_with?(QUESTION)
+      return unless question&.text&.match?(Texts.pattern("saved.ask_about", last: :url))
 
       LinkExtractor.extract(question.text, question.entities).urls.first
     end
@@ -366,12 +308,11 @@ module KalavaraStash
       revisit = set_revisit_for_new_link(user_id, page_id, result[:title], due)
       @logger.debug("Revisit: #{revisit}") if revisit
 
-      lines = ["Saved: #{place}", result[:summary]]
-      lines << "(Not sure about this one. Tap ✏️ Fix to correct me.)" if result[:confidence] == "low"
-      lines << "⏰ Revisit: #{RevisitSchedule.describe(revisit, now)}" if revisit
-      lines << "(I could not set the revisit. Please choose a day below.)" if due && !revisit
-      reply(chat_id, lines.join("\n"), entities: DeleteButtons.saved_link(page_id),
-                                       reply_markup: saved_buttons(page_id, revisit))
+      text = Texts["saved.message", place: place, summary: result[:summary],
+                                    not_sure: (Texts["saved.not_sure"] if result[:confidence] == "low"),
+                                    revisit: (RevisitSchedule.describe(revisit, now) if revisit),
+                                    revisit_failed: (Texts["saved.revisit_failed"] if due && !revisit)]
+      reply(chat_id, text, entities: DeleteButtons.saved_link(page_id, text), reply_markup: saved_buttons(page_id, revisit))
       learn_in_background(chat_id, path, result)
     end
 
@@ -379,8 +320,8 @@ module KalavaraStash
       @pending[chat_id] = url
       # In a group, force_reply makes sure that the answer reaches us. In a private chat
       # it could hide the buttons at the bottom, and we get every message anyway.
-      reply(chat_id, "#{QUESTION}\n#{url}",
-            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: "A few words" })
+      reply(chat_id, Texts["saved.ask_about", url: url],
+            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: Texts["general.few_words"] })
     end
 
     def log_link_info(url, info, start)
@@ -407,7 +348,7 @@ module KalavaraStash
       @logger.error("AI failed after #{Log.since(start)}, saving to #{Taxonomy::UNSORTED}: #{e.message}")
       title = [info.title, info.description, note, info.text].find { |text| !text.to_s.empty? }
       { title: title[0, 100], path: [Taxonomy::UNSORTED, Taxonomy::TO_REVIEW],
-        summary: "#{e.message} Saved without a category.", tags: [], confidence: "high" }
+        summary: Texts["saved.without_ai", problem: e.message], tags: [], confidence: "high" }
     end
 
     # The AI says in its first answer if a web search would help. Only then we search and ask
@@ -488,7 +429,7 @@ module KalavaraStash
       case action
       when "ask" then ask_to_delete(chat_id, query.from.id, page_id)
       when "yes" then delete(chat_id, message_id, query.from.id, page_id)
-      when "no" then edit(chat_id, message_id, "Not deleted.")
+      when "no" then edit(chat_id, message_id, Texts["delete.kept"])
       else open_page(chat_id, query)
       end
     end
@@ -497,38 +438,40 @@ module KalavaraStash
       # Telegram sends very old messages without their text.
       text = query.message.text if query.message.respond_to?(:text)
       view = @browser.open(query.data, viewer: query.from.id, text: text)
-      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, OLD_MENU)
+      view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu)
     end
+
+    def old_menu = Texts["lists.old_menu", button: Texts["keyboard.categories"]]
 
     # /delete as a reply to a "Saved" message.
     def ask_to_delete_reply(chat_id, message)
       page_id = DeleteButtons.page_id_from(message.reply_to_message)
       return ask_to_delete(chat_id, message.from.id, page_id) if page_id
 
-      reply(chat_id, "Reply with /delete to one of my \"Saved\" messages. For older links, use the 🗑 buttons under /recent mine or /search.")
+      reply(chat_id, Texts["delete.how"])
     end
 
     def ask_to_delete(chat_id, user_id, page_id)
       item = @store.find(page_id)
-      return reply(chat_id, ALREADY_DELETED) unless item
+      return reply(chat_id, Texts["delete.already_deleted"]) unless item
       return reply(chat_id, not_yours(item)) unless item.saved_by_id == user_id
 
-      reply(chat_id, "Delete \"#{short_title(item)}\"?", reply_markup: DeleteButtons.confirm(page_id))
+      reply(chat_id, Texts["delete.ask", title: short_title(item)], reply_markup: DeleteButtons.confirm(page_id))
     end
 
     # We check the owner again: in a group, somebody else can press "Yes".
     def delete(chat_id, message_id, user_id, page_id)
       item = @store.find(page_id)
-      return edit(chat_id, message_id, ALREADY_DELETED) unless item
+      return edit(chat_id, message_id, Texts["delete.already_deleted"]) unless item
       return reply(chat_id, not_yours(item)) unless item.saved_by_id == user_id
 
       remove_revisit(user_id, page_id) if @revisits # first: Notion hides the relation to a deleted link
       @store.trash(page_id)
       @taxonomy.remove(item.path)
-      edit(chat_id, message_id, "Deleted \"#{short_title(item)}\".\nYou can restore it from the Trash in Notion for 30 days.")
+      edit(chat_id, message_id, Texts["delete.done", title: short_title(item)])
     end
 
-    def not_yours(item) = "Only #{@users.name(item.saved_by_id)} can delete this link. You can delete only your own links."
+    def not_yours(item) = Texts["delete.not_yours", name: @users.name(item.saved_by_id)]
 
     def short_title(item) = (item.title.empty? ? item.url.to_s : item.title)[0, 100]
 
@@ -560,7 +503,7 @@ module KalavaraStash
       case command
       when "/categories" then categories(chat_id, args, options)
       when "/unwatched", "/watched"
-        return reply(chat_id, NOT_SET_UP) unless @revisits
+        return reply(chat_id, Texts["revisits.not_set_up"]) unless @revisits
 
         categories(chat_id, args, { **options, seen: command == "/watched" ? "w" : "u" })
       when "/recent" then show_page(chat_id, @browser.recent(**options))
@@ -568,32 +511,27 @@ module KalavaraStash
       end
     end
 
-    # A button at the bottom of the chat.
-    def press_bottom_button(chat_id, user_id, label)
-      case label
-      when BottomKeyboard::HELP then reply(chat_id, help(user_id))
-      when BottomKeyboard::RECENT then show(chat_id, user_id, "/recent", "")
-      when BottomKeyboard::SEARCH then show(chat_id, user_id, "/search", "")
-      when BottomKeyboard::CATEGORIES then show(chat_id, user_id, "/categories", "")
-      end
+    # A button at the bottom of the chat. page: see BottomKeyboard::PAGES
+    def press_bottom_button(chat_id, user_id, page)
+      page == "help" ? reply(chat_id, help(user_id)) : show(chat_id, user_id, "/#{page}", "")
     end
 
     # The reply also brings the keyboard with the dot in the right place.
     # whose: a user id, or nil for all
     def choose_scope(chat_id, user_id, whose)
-      word = chosen_scope(user_id) == whose ? "Already" : "Now"
+      word = Texts[chosen_scope(user_id) == whose ? "choice.already" : "choice.now"]
       @chosen[user_id] = whose
-      text = if whose.nil? then "👥 #{word} showing #{all_links}."
-             elsif whose == user_id then "👤 #{word} showing only your links."
-             else "👤 #{word} showing only links from #{@users.name(whose)}."
+      text = if whose.nil? then Texts[all_links, word: word]
+             elsif whose == user_id then Texts["choice.mine", word: word]
+             else Texts["choice.person", word: word, name: @users.name(whose)]
              end
       reply(chat_id, text)
     end
 
     def all_links
-      return "everyone's links" unless @users.tailored?
+      return "choice.all" unless @users.tailored?
 
-      "links from #{@users.two? ? 'both' : 'all'} of you"
+      @users.two? ? "choice.all_two" : "choice.all_more"
     end
 
     # nil = everyone
@@ -604,16 +542,16 @@ module KalavaraStash
       return show_page(chat_id, @browser.categories(**options)) if args.empty?
 
       path, rest = @taxonomy.split_query(args)
-      return show_page(chat_id, @browser.categories(**options), note: "No category \"#{args}\".") unless path
+      return show_page(chat_id, @browser.categories(**options), note: Texts["lists.no_category", name: args]) unless path
 
-      note = "No sub-category \"#{rest}\" in #{Taxonomy.text(path)}." unless rest.empty?
+      note = Texts["lists.no_sub_category", name: rest, category: Taxonomy.text(path)] unless rest.empty?
       show_page(chat_id, @browser.branch(path, **options), note: note)
     end
 
     def search(chat_id, word, options)
       if word.empty?
         @searching[chat_id] = options
-        return reply(chat_id, "What should I search for?")
+        return reply(chat_id, Texts["lists.ask_word"])
       end
 
       show_page(chat_id, @browser.search(word.split.join(" ")[0, 100], **options))

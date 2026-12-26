@@ -1,25 +1,24 @@
 require_relative "../categorizer/categorizer"
 require_relative "fix_button"
+require_relative "../texts"
 
 module KalavaraStash
   # The part of MessageHandler that corrects a saved link: the user presses "✏️ Fix", says in
   # normal words what is wrong, and the AI files the link again.
   module FixActions
-    FIX_EXAMPLE = "Send it in your own words, for example: \"This is about the movie, put it in Movies\".".freeze
-
     private
 
     def ask_for_correction(chat_id, user_id, page_id)
       item = @store.find(page_id)
-      return reply(chat_id, MessageHandler::ALREADY_DELETED) unless item
-      return reply(chat_id, "Only #{@users.name(item.saved_by_id)} can fix this link.") unless item.saved_by_id == user_id
+      return reply(chat_id, Texts["delete.already_deleted"]) unless item
+      return reply(chat_id, Texts["fix.not_yours", name: @users.name(item.saved_by_id)]) unless item.saved_by_id == user_id
 
       # The next message answers this question, and no other one.
       @searching.delete(chat_id)
       @asked_date.delete([chat_id, user_id])
       @fixing[[chat_id, user_id]] = page_id
-      reply(chat_id, "What should I change about \"#{short_title(item)}\"?\n#{FIX_EXAMPLE}",
-            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: "A few words" })
+      reply(chat_id, Texts["fix.ask", title: short_title(item), example: Texts["fix.example"]],
+            reply_markup: bottom_keyboard(chat_id) || { force_reply: true, input_field_placeholder: Texts["general.few_words"] })
     end
 
     # Returns false when the message is not an answer but a new link.
@@ -29,7 +28,7 @@ module KalavaraStash
       text = text.strip
       if text.empty? # for example a sticker: ask again
         @fixing[[chat_id, message.from.id]] = page_id
-        reply(chat_id, FIX_EXAMPLE)
+        reply(chat_id, Texts["fix.example"])
       else
         fix_link(chat_id, message.from.id, page_id, text)
       end
@@ -38,7 +37,7 @@ module KalavaraStash
 
     def fix_link(chat_id, user_id, page_id, correction)
       item = @store.find(page_id)
-      return reply(chat_id, MessageHandler::ALREADY_DELETED) unless item
+      return reply(chat_id, Texts["delete.already_deleted"]) unless item
 
       @api.send_chat_action(chat_id: chat_id, action: "typing")
       result = categorize_again(item, correction)
@@ -49,14 +48,14 @@ module KalavaraStash
       @taxonomy.move(item.path, path)
 
       remembered = remember_rule("For links like \"#{short_title(item)[0, 80]}\" (now #{place}): #{correction}")
-      # It starts with "Saved", so that a reply with /delete works here too.
-      lines = ["Saved: #{place}", result[:summary], "✏️ Fixed.#{' I will remember this.' if remembered}"]
-      reply(chat_id, lines.join("\n"), entities: DeleteButtons.saved_link(page_id), reply_markup: fixed_buttons(page_id))
+      text = Texts["fix.done", place: place, summary: result[:summary], remembered: (Texts["fix.remembered"] if remembered)]
+      # With the link to Notion, a reply with /delete works here too.
+      reply(chat_id, text, entities: DeleteButtons.saved_link(page_id, text), reply_markup: fixed_buttons(page_id))
       learn_in_background(chat_id, path, result)
     rescue Categorizer::Error => e
       @logger.error("AI failed while fixing a link: #{e.message}")
       @fixing[[chat_id, user_id]] = page_id # the next message is another try
-      reply(chat_id, "#{e.message} Nothing was changed. Send your correction again to retry.")
+      reply(chat_id, Texts["fix.failed", problem: e.message])
     end
 
     def categorize_again(item, correction)

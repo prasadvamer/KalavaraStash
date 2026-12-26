@@ -20,6 +20,7 @@ require_relative "lib/kalavara_stash/revisits/revisit_scheduler"
 require_relative "lib/kalavara_stash/revisits/revisit_store"
 require_relative "lib/kalavara_stash/status/last_error"
 require_relative "lib/kalavara_stash/categorizer/taxonomy"
+require_relative "lib/kalavara_stash/texts"
 require_relative "lib/kalavara_stash/users"
 require_relative "lib/kalavara_stash/telegram/webhook_server"
 
@@ -57,6 +58,12 @@ rescue KalavaraStash::Log::Error => e
 end
 if logger.debug?
   logger.info("Log level: debug, every message is shown (set LOG_LEVEL=info in .env for less)")
+end
+
+begin
+  KalavaraStash::Texts.load(logger: logger)
+rescue KalavaraStash::Texts::Error => e
+  abort e.message
 end
 token = env("TELEGRAM_BOT_TOKEN")
 last_error = KalavaraStash::LastError.new(path: KalavaraStash::LastError::FILE, logger: logger) # for /ai

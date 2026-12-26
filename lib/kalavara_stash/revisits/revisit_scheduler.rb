@@ -2,6 +2,7 @@ require "telegram/bot"
 require_relative "../notion/notion_database"
 require_relative "revisit_buttons"
 require_relative "revisit_schedule"
+require_relative "../texts"
 
 module KalavaraStash
   # Sends the revisits. A thread looks into Notion every 5 minutes.
@@ -84,7 +85,7 @@ module KalavaraStash
     def send_revisit(revisit, now)
       item = revisit.link_id && @store.find(revisit.link_id)
       status = item ? RevisitSchedule.status_after_sending(now) : RevisitSchedule::MISSED
-      message = item ? due_message(revisit, item, status) : { text: "⏰ The link \"#{revisit.title}\" was deleted, so you will not get it again." }
+      message = item ? due_message(revisit, item, status) : { text: Texts["revisits.link_deleted", title: revisit.title] }
       @api.send_message(chat_id: revisit.chat_id, link_preview_options: { is_disabled: true }, **message)
       status
     rescue Telegram::Bot::Exceptions::ResponseError => e
@@ -95,9 +96,10 @@ module KalavaraStash
 
     def due_message(revisit, item, status)
       title = item.title.empty? ? revisit.title : item.title
-      lines = ["#{RevisitButtons::HEADING} #{title} (#{item.category})", item.text? ? whole_text(item) : item.url]
-      lines << RevisitButtons::LAST if status == RevisitSchedule::MISSED
-      { text: lines.compact.join("\n"), reply_markup: RevisitButtons.for_due(revisit.id) }
+      text = Texts["revisits.due", heading: Texts["revisits.due_heading"], title: title, category: item.category,
+                                   content: item.text? ? whole_text(item) : item.url,
+                                   last: (Texts["revisits.last"] if status == RevisitSchedule::MISSED)]
+      { text: text, reply_markup: RevisitButtons.for_due(revisit.id) }
     end
 
     # nil when the title already says everything

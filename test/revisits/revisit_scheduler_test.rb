@@ -97,7 +97,7 @@ module KalavaraStash
 
       run_at("18:00")
       assert_equal 2, @api.sent.size
-      assert_includes @api.sent.last[:text], RevisitButtons::LAST
+      assert_includes @api.sent.last[:text], "This was the last message about it. Snooze it to hear from me again."
       assert_equal "Missed", status
 
       run_at("18:05")

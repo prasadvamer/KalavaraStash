@@ -2,6 +2,7 @@ require "json"
 require "net/http"
 require "openssl"
 require "uri"
+require_relative "../texts"
 
 module KalavaraStash
   # GET requests for the status checks of /ai. Somebody is waiting, so it gives up early.
@@ -19,9 +20,9 @@ module KalavaraStash
     rescue JSON::ParserError
       [response.code.to_i, {}] # for example an HTML error page
     rescue Timeout::Error
-      raise Error, "timeout"
+      raise Error, Texts["status.timeout"]
     rescue SystemCallError, SocketError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError, Net::HTTPBadResponse
-      raise Error, "no connection"
+      raise Error, Texts["status.no_connection"]
     end
   end
 end
