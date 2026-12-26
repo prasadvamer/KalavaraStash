@@ -35,7 +35,7 @@ module KalavaraStash
       parts = threads.map do |service, thread|
         thread.join([deadline - Log.clock, 0].max) ? thread.value : failed(service, Texts["status.timeout"])
       end
-      [Texts["status.heading"], *parts, last_error].join("\n\n")
+      "#{Texts["status.heading"]}\n\n#{[*parts, last_error].join("\n\n\n")}"
     ensure
       threads&.each { |_service, thread| thread.kill }
     end
@@ -43,10 +43,11 @@ module KalavaraStash
     private
 
     # service: the name of the check, and of its label in the texts. A check returns the text
-    # for its line, and more lines to show below it.
+    # for its line, and groups of more lines to show below it, with an empty line before each.
     def run(service)
-      text, *details = send(service)
-      [line(service, text), *details.compact.map { |detail| Texts["status.detail", text: detail] }].join("\n")
+      text, *groups = send(service)
+      groups = groups.map { |lines| lines.compact.map { |detail| Texts["status.detail", text: detail] }.join("\n") }
+      [line(service, text), *groups.reject(&:empty?)].join("\n\n")
     rescue *OUR_ERRORS => e
       failed(service, e.message.include?("Timeout") ? Texts["status.timeout"] : e.message.delete_suffix("."))
     rescue StandardError => e
@@ -65,8 +66,8 @@ module KalavaraStash
       data = @categorizer.live_status(@http)
       backups = @categorizer.models.drop(1)
       [Texts["status.ai_model", name: @categorizer.name, model: @categorizer.model],
-       *(Texts["status.ai_backups", models: backups.join(", ")] if backups.any?),
-       *(open_router(data) if @categorizer.is_a?(Categorizer::OpenRouter))]
+       (backups.any? ? [Texts["status.ai_backups"], *backups.map { |model| Texts["status.ai_backup", model: model] }] : []),
+       (@categorizer.is_a?(Categorizer::OpenRouter) ? open_router(data) : [])]
     end
 
     def open_router(data)

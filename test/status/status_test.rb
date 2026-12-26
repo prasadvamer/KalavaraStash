@@ -55,12 +55,16 @@ module KalavaraStash
         🤖 Status, checked just now
 
         • AI: OpenRouter (openrouter/free)
-           Free requests Today: 12 / 50, resets 9:00 JST
-           Spent: $0.50, free tier
+
+         Free requests today: 12 / 50, resets 9:00 JST
+         Spent: $0.50, free tier
+
 
         • Web search: Tavily on, 0 / 1000 monthly limit
 
+
         • Notion: "Links", 132 items
+
 
         Last error: none
       TEXT
@@ -68,7 +72,7 @@ module KalavaraStash
     end
 
     def test_backup_models
-      assert_includes text(ai: categorizer("openrouter", "a, b,c")), "• AI: OpenRouter (a)\n   Backups: b, c\n   Free requests"
+      assert_includes text(ai: categorizer("openrouter", "a, b,c")), "• AI: OpenRouter (a)\n\n Backups:\n  b\n  c\n\n Free requests today"
     end
 
     def test_limit_of_the_key_and_missing_fields
@@ -101,7 +105,7 @@ module KalavaraStash
 
     def test_last_error
       @last_error.record("OpenRouter", "The free limit (or rate limit) of OpenRouter is reached. Try again later.")
-      assert text.end_with?("\n\nLast error: 13 Dec 14:05, OpenRouter: The free limit (or rate limit) is reached")
+      assert text.end_with?("\n\n\nLast error: 13 Dec 14:05, OpenRouter: The free limit (or rate limit) is reached")
       @answers["tavily.com"] = [401, {}]
       assert text.end_with?("Last error: 13 Dec 14:05, Tavily: rejected the key. Check TAVILY_API_KEY")
     end
@@ -118,18 +122,18 @@ module KalavaraStash
     def test_web_search_without_numbers
       [{}, { "account" => nil }, { "account" => { "plan_usage" => 3, "plan_limit" => nil } }].each do |data|
         @answers["tavily.com"] = [200, data]
-        assert_includes text, "\n\n• Web search: Tavily on\n\n• Notion"
+        assert_includes text, "\n\n\n• Web search: Tavily on\n\n\n• Notion"
       end
     end
 
     def test_web_search_is_off_without_a_key_that_works
       [[401, {}], StatusHttp::Error.new("no connection")].each do |problem|
         @answers["tavily.com"] = problem
-        assert_includes text, "\n\n• Web search: off\n\n• Notion"
+        assert_includes text, "\n\n\n• Web search: off\n\n\n• Notion"
       end
       assert_includes @log.string, "Check TAVILY_API_KEY"
       @search = nil
-      assert_includes text, "\n\n• Web search: off\n\n• Notion"
+      assert_includes text, "\n\n\n• Web search: off\n\n\n• Notion"
     end
 
     def test_more_items_than_we_count
@@ -142,8 +146,11 @@ module KalavaraStash
         "gemini" => "https://generativelanguage.googleapis.com/v1beta/models/m" }.each do |provider, url|
         @answers["models/m"] = [200, {}]
         ai = categorizer(provider, "m")
-        assert_includes text(ai: ai), "• AI: #{ai.name} (m)\n\n• Web search"
+        assert_includes text(ai: ai), "• AI: #{ai.name} (m)\n\n\n• Web search"
         assert_includes @http.requests.to_h.fetch(url).values.join, "secret-key"
+
+        backups = text(ai: categorizer(provider, "m,n"))
+        assert_includes backups, "• AI: #{ai.name} (m)\n\n Backups:\n  n\n\n\n• Web search"
 
         @answers["models/m"] = [404, {}]
         assert_includes text(ai: ai), "• AI: error (#{ai.name} does not know the model m)"

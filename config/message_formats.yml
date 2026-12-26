@@ -625,25 +625,35 @@ sort:
 # 🤖 Status, checked just now
 #
 # • AI: OpenRouter (openrouter/free)
-#    Backups: some/model:free
-#    Free requests Today: 5 / 50, resets 9:00 JST
+#
+#    Backups:
+#       some/model:free
+#       openrouter/free
+#
+#    Free requests today: 5 / 50, resets 9:00 JST
 #    Spent: $0.00 / $5, free tier
+#
 #
 # • Web search: Tavily on, 12 / 1000 monthly limit
 #
+#
 # • Notion: "Links", 120 items
+#
 #
 # Last error: 13 Dec 14:05, OpenRouter: ...
 status:
   heading: "🤖 Status, checked just now"
   # One service, and more lines about it
   line: "• {service}: {text}"
-  detail: "   {text}"
+  # The wide space at the start is U+2003: Telegram can drop normal spaces there.
+  detail: " {text}"
 
   ai: "AI"
   ai_model: "{name} ({model})"
-  ai_backups: "Backups: {models}"
-  ai_requests: "Free requests Today: {used} / {limit}, resets {time}"
+  ai_backups: "Backups:"
+  # One line for each backup model
+  ai_backup: " {model}"
+  ai_requests: "Free requests today: {used} / {limit}, resets {time}"
   ai_spent: "Spent: {used}[ / {limit}][, {free_tier}]"
   ai_free_tier: "free tier"
 
