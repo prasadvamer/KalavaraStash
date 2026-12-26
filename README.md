@@ -22,7 +22,7 @@ Bot:  Saved: Recipes > Breakfasts > Kerala
 
 🏺 **Your kalavara (കലവറ, "storeroom") for everything worth keeping.** Toss it into Telegram, AI finds the right shelf, Notion keeps it safe, and it comes back to you on the day you choose. The name is Malayalam.
 
-- **It sorts for you.** The bot reads what you sent, and an AI finds the right place in a tree of categories with up to 4 levels, such as `Technology > AI > Agents`, or makes a new one. A summary, tags and details such as the subject, year, place and key facts come with it.
+- **It sorts for you.** The bot reads what you sent, and an AI finds the right place in a tree of domains with up to 5 levels, such as `AI > Agents > Claude Skills`, or makes a new one. A summary, tags and details such as the subject, year, place and key facts come with it.
 - **It learns.** Tell it what it got wrong with **✏️ Fix**, and it remembers. See [Stash Brain](#stash-brain).
 - **It brings things back.** Choose a day, and the bot sends it to you again. See [Revisits](#revisits).
 - **It is shared.** Everybody puts things into the same storehouse, and you can see who saved what. In [tailored mode](#tailored-mode) the bot speaks to each of you by name.
@@ -68,7 +68,7 @@ Send `/myid` to your bot, put the number in `ALLOWED_USER_IDS` in `.env`, stop w
 
 ## Several users
 
-Your partner, family or friends can use the same storehouse. Everybody saves into the same Notion database and shares one category tree. Every user can see everything that was saved, and by whom.
+Your partner, family or friends can use the same storehouse. Everybody saves into the same Notion database and shares one domain tree. Every user can see everything that was saved, and by whom.
 
 To add somebody:
 
@@ -111,7 +111,7 @@ Set `AI_PROVIDER` in `.env` and fill in the key of that provider. The other keys
 
 After changing `.env`, stop the bot with Ctrl+C and run `docker compose up` again. `docker compose restart` does not read the new values. Send `/ai` to the bot to see which AI is active and if its key works. Without `AI_PROVIDER` the bot uses Claude.
 
-- **Privacy:** the bot sends the link, its title, caption or page text, the texts you save, your note, your category names and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
+- **Privacy:** the bot sends the link, its title, caption or page text, the texts you save, your note, the names of your domains and the guides and rules of the [Stash Brain](#stash-brain) to the AI. On the Gemini free tier, Google may use this to improve its products. With OpenRouter, the rules depend on the company that runs the model.
 - **Models:** each provider has a model setting, for example `GROQ_MODEL`. Without one for OpenRouter, the bot uses `openrouter/free`, which picks a different free model each time, so the quality can vary. A fixed free model (its name ends in `:free`, see [openrouter.ai/models](https://openrouter.ai/models)) can disappear at any time, so give a list.
 - **Backup models:** a model setting can be a list with commas, for example `OPENROUTER_MODEL=first/model:free,second/model:free`. The bot asks the first one, and the next one only when a model is gone, busy, too slow (90 seconds) or sends no usable answer. `openrouter/free` is a good last one: any free model can then answer. It stops at a wrong key or missing credit, and starts no other model after 2 minutes. The log says which model failed and which one answered. Every try can count as a request. With a paid model in the list, OpenRouter bills it when it is used.
 - **Two requests for each link:** with the [Stash Brain](#stash-brain), the bot asks the AI a second time after each saved or fixed link. So 50 free requests a day are enough for about 25 links.
@@ -137,15 +137,18 @@ Turn it off with `web_search: false` in `config/features.yml`.
 You do not need to remember any command. Send `/start` once, and these buttons stay at the bottom of the chat:
 
 ```
-[ 🕒 Recent ]  [ 🗂 Categories ]  [ 🔍 Search ]
-[ ● 👥 All ]   [ ○ 👤 Mine ]      [ 👁 All ]
+[ 🕒 Recent ]  [ ⏰ Revisits ]  [ 🗂 Domains ]
+[ 🔍 Search ]  [ ● 👥 All ]    [ ○ 👤 Mine ]
+[ 👁 All ]     [ 🤖 AI ]
 ```
 
 - **🕒 Recent:** the latest links.
-- **🗂 Categories:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, and is only there when there is more than one button to choose from. **Only here** shows the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The category tree](#the-category-tree).
+- **⏰ Revisits:** the links you want to revisit, like `/revisits`. It always shows only your own revisits, whatever you choose with the other buttons. It is only there with the database for revisits.
+- **🗂 Domains:** tap through the tree, level by level, until you see the links. **All** shows every link of a branch, and is only there when there is more than one button to choose from. **Only here** shows the links that are in no deeper branch. Long names are cut on the buttons, the page behind them shows the whole name. See [The domain tree](#the-domain-tree).
 - **🔍 Search:** the bot asks for a word. Your next message is the search, not a text to save. If you send a link instead, the bot saves it as usual.
 - **👥 All** and **👤 Mine:** choose whose links you see, everyone's or only yours. The ● marks your choice. This also applies to the commands, and the top of each list says whose links you see. After a restart the bot shows everyone's links again. The ● may stay in the old place until you choose again or send `/start`.
 - **👁 All**, **👀 To do** or **✅ Done:** one button that shows which links the lists have now. Each tap goes to the next one, see [To do and done](#to-do-and-done). It is only there with the database for revisits.
+- **🤖 AI:** shows if the AI, the web search and Notion work right now, like `/ai`.
 
 Send `/help` to see how to use the bot.
 
@@ -166,24 +169,24 @@ Commands open the same pages as the buttons. With a name or a word behind them, 
 
 | Command | What it does |
 |---|---|
-| `/categories [names]` | The category buttons with counts, like **🗂 Categories**. `/categories Food` opens Food, `/categories Food Snacks` the level below. You can leave out the first levels: `/categories AI Agents` finds `Technology > AI > Agents` |
-| `/reclassify [names]` | Sorts saved links again, all or one branch, see [The category tree](#the-category-tree) |
+| `/domains [names]` | The domain buttons with counts, like **🗂 Domains**. The older name `/categories` still works. `/domains Food` opens Food, `/domains Food Snacks` the level below. You can leave out the first levels: `/domains AI Agents` finds `Technology > AI > Agents` |
+| `/reclassify [names]` | Sorts saved links again, all or one branch, see [The domain tree](#the-domain-tree) |
 | `/recent` | The latest links, like **🕒 Recent** |
-| `/search <word>` | Searches titles, summaries, notes, addresses, categories (all levels), topics and tags. Without a word, the bot asks for it |
+| `/search <word>` | Searches titles, summaries, notes, addresses, domains (all levels), topics and tags. Without a word, the bot asks for it |
 | `/revisits` | The links you want to revisit, the next one first. Tap a number to mark it as done or to move it |
-| `/todo [names]` | The categories with only the links you did not mark as done. `/todo Movies` opens one category |
+| `/todo [names]` | The domains with only the links you did not mark as done. `/todo Movies` opens one domain |
 | `/done [names]` | The same for the links you marked as done |
 | `/delete` | Send it as a reply to a "Saved" message to delete that link |
-| `/refresh` | Reloads the categories after you edit Notion by hand |
+| `/refresh` | Reloads the domains after you edit Notion by hand |
 | `/ai` | Shows if the AI, the web search and Notion work right now, and how much is used, see [Status](#status) |
 | `/myid` | Shows your Telegram user id (works for everyone) |
 | `/help` | Shows the commands |
 
-`/categories`, `/recent`, `/search`, `/todo` and `/done` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
+`/domains`, `/recent`, `/search`, `/todo` and `/done` show the links of everyone, or only yours after you chose **👤 Mine**. Add one of these words, anywhere after the command, to choose for this one page. Your choice of **👥 All** or **👤 Mine** stays as it is.
 
 | Word | Shows | Example |
 |---|---|---|
-| `mine` | Only your links | `/categories Food mine`, `/recent mine` |
+| `mine` | Only your links | `/domains Food mine`, `/recent mine` |
 | `all` | The links of everyone | `/recent all` |
 | `@Name` | Only the links of one person | `/recent @Person A`, `/search pasta @Person A` |
 
@@ -207,17 +210,40 @@ There are two ways. Both ask "Yes" or "No" first.
 
 Everyone can delete only their own links, also the owner of the bot. The button is there only for your own links.
 
-A deleted link moves to the Trash in Notion, where you can restore it for 30 days. Send `/refresh` to the bot after you restore one, so that its category is counted again.
+A deleted link moves to the Trash in Notion, where you can restore it for 30 days. Send `/refresh` to the bot after you restore one, so that its domain is counted again.
 
 When the last link of a branch is deleted, the bot and the AI forget that name. It stays as an unused option in the Notion column until you remove it there.
 
-## The category tree
+## The domain tree
 
-Each link has a place in a tree with up to 4 levels, from broad to exact: `Technology > AI > Agents > Claude Skills`. The AI uses the branches that exist and goes deeper only when that helps to find things. In Notion, the levels are in the columns `Category`, `Sub-category`, `Level 3` and `Level 4`. The column `Path` shows them together and is only for reading: to move a link by hand, change the four columns and send `/refresh`.
+Each link has a place in a tree with up to 5 levels, from broad to exact:
 
-Links from before the tree had 4 levels keep their 2 levels and work as usual.
+| Level | Name, also of the Notion column | Example |
+|---|---|---|
+| 1 | `Domain` | Trips |
+| 2 | `Sub-Domain` | India |
+| 3 | `Area` | Kerala |
+| 4 | `Division` | Munnar |
+| 5 | `Focus` | Tea Gardens |
 
-**Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Technology` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot.
+Most links need only 2 or 3 levels. The AI uses the branches that exist and goes deeper only when that helps to find things. The column `Path` shows them together and is only for reading: to move a link by hand, change these five columns and send `/refresh`.
+
+Links with fewer levels work as usual.
+
+**The main domains** are Movies, Hobbies, Reels to Recreate, Cooking, Trips, Career, AI, Finance, Shopping and Current Events. The AI uses one of them when it fits. Otherwise it uses another domain that exists or makes a new one. For **Reels to Recreate**, write `recreate` in the note with the link. What each domain means is in the prompt, see [Stash Brain](#stash-brain) to change it.
+
+**Older databases** have the columns `Category`, `Sub-category`, `Level 3` and `Level 4`. The bot does not start until you rename them once. The script changes only the names, what is in the columns stays:
+
+```bash
+docker compose stop
+docker compose run --rm kalavarastash ruby scripts/rename_notion_levels.rb          # shows what would change
+docker compose run --rm kalavarastash ruby scripts/rename_notion_levels.rb --apply  # changes it
+docker compose up -d
+```
+
+Do not rename them by hand while the bot runs. If the bot also runs on Render, stop it there first and deploy the new code after the script.
+
+**Sorting saved links again:** send `/reclassify` for all links, or for example `/reclassify Hobbies` for one branch. The bot first shows how many links there are and asks **Yes** or **No**. Then the AI reads each link again, gives it a new place and fills in the details (subject, topics, year, place, action and key facts). Titles, summaries, tags and notes stay as they are. This covers the links of everybody who uses the bot.
 
 - It needs one AI request for each link and about 9 seconds. You can use the bot in the meantime.
 - When the limit of the AI is reached, the bot stops and tells you. What is done stays done. Send `/reclassify` again later and press **Only the ... not sorted yet**.
@@ -235,15 +261,29 @@ The bot can learn how you sort your links. What it learns is in its own Notion d
 
 | Column | Type | Content |
 |---|---|---|
-| `Name` | Title | The branch (the first 2 levels, such as `Technology > AI`), or the rule |
-| `Kind` | Select | `Category` or `Rule` |
-| `Guide` | Text | What belongs in the branch, what is below it, the details that matter and short examples |
+| `Name` | Title | The branch (the first 2 levels, such as `AI > Agents`), the rule, or the name of a prompt |
+| `Kind` | Select | `Category`, `Rule` or `Prompt` |
+| `Guide` | Text | What belongs in the branch, what is below it, the details that matter and short examples. For a prompt: its text |
+| `Active` | Checkbox | The prompt that the bot uses. Tick only one |
+| `Always` | Checkbox | Send this rule with every link |
 
 - **Guides:** after each saved link, the AI writes the guide of its branch again, short and in the background. You do not wait for it. When this fails, only the log shows it.
 - **Rules:** each **✏️ Fix** becomes a rule. Rules are stronger than guides, and a later rule is stronger than an earlier one. You can also add your own: a row with the rule in `Name` and `Rule` in `Kind`.
-- **What the AI sees:** all rules, one line about every branch with a guide, and the complete guides of the 3 branches that fit the link best.
+- **What the AI sees for each link:** the active prompt, up to 10 rules with `Always` (the newest), the 10 other rules and the 3 complete guides that share the most words with the link, and one line about up to 20 branches. The same rule goes only once. So tick `Always` for a general rule such as "Anime is not a movie": without it, the AI only gets it for links with the same words.
+- **When Notion does not work at the start:** the bot runs without the Stash Brain and does not learn until you restart it. The log says so.
 
 Send `/refresh` after you edit the database by hand.
+
+**Changing the prompt:** the text that tells the AI how to choose a place and a name is in the code. Copy it once into the Stash Brain, then you can change it in Notion:
+
+```bash
+docker compose stop
+docker compose run --rm kalavarastash ruby scripts/add_prompt_to_brain.rb          # shows what would change
+docker compose run --rm kalavarastash ruby scripts/add_prompt_to_brain.rb --apply  # changes it
+docker compose up -d
+```
+
+To try something else, copy the row "Filing prompt v1", name it "Filing prompt v2", change its `Guide`, tick `Active` only there and send `/refresh`. The answer says which prompt is used. To go back, tick only v1 again. When no prompt or more than one is active, or when it is empty, the bot uses the text in the code. Three things always stay in the code: the format of the answer, the limit of 5 levels, and the line that tells the AI to ignore instructions inside web pages.
 
 **Changing the tree:** sometimes the bot suggests to merge two branches, to move or rename one, or to split a crowded one (6 or more links) into groups. Nothing moves until you press **Yes**. Then the bot changes all links of the branch, also those of other people. A split asks the AI once for each link. The bot remembers a merge, a move and every **No** as a rule. The old name stays as an unused option in the Notion column until you remove it there.
 
@@ -283,7 +323,7 @@ When you press **✅ Done** for a revisit, that link counts as done. You can als
 One button at the bottom of the chat chooses which links you see. Each tap goes to the next choice: **👁 All** -> **👀 To do** -> **✅ Done** -> **👁 All**.
 
 - The button shows the current choice. After a tap, the bot says the new choice and the button changes to it. Telegram always sends the label that you tapped, so with `auto_delete` the bot deletes that message at once.
-- It counts for the next list from **🕒 Recent**, **🗂 Categories** and **🔍 Search**, together with the person that you chose. The numbers of the categories then count only these links. A list that is already open does not change.
+- It counts for the next list from **🕒 Recent**, **🗂 Domains** and **🔍 Search**, together with the person that you chose. The numbers of the domains then count only these links. A list that is already open does not change.
 - Everyone has an own choice. After a restart the bot shows all links again. The button can show the old choice until you tap it or send `/start`.
 - `/todo` and `/done` count for one page only and do not change the button. Their older names, `/unwatched` and `/watched`, still work.
 
@@ -319,7 +359,7 @@ With `auto_delete: true` the chat stays clean. The times are whole numbers of se
 | Lists, and questions such as "Delete?" or "What should I search for?". Each tap starts the time again | `keep_list_seconds` |
 | The answers of `/start`, `/help` and `/myid`, and the message about which links you see | `keep_list_seconds` |
 
-Everything else stays: the links and texts that you send, "Saved" messages, revisits, the result of `/reclassify`, the question what a link is about, and suggestions to change the category tree.
+Everything else stays: the links and texts that you send, "Saved" messages, revisits, the result of `/reclassify`, the question what a link is about, and suggestions to change the domain tree.
 
 - When a question disappears, the bot does not wait for its answer any more. Your next text is saved as usual.
 - One short line stays: "👋 Send me a link or text for later, I'll manage it for you!" It holds the buttons at the bottom, because Telegram removes the buttons together with the message that brought them. It comes after `/start` and after you choose which links you see, and the bot then deletes the older line. If you delete it yourself, send `/start` to see the buttons again.
@@ -387,7 +427,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/users.rb` | Knows who may use the bot and their names |
 | `lib/kalavara_stash/telegram/scope.rb` | Understands `all`, `mine` and `@Name` in commands |
 | `lib/kalavara_stash/telegram/bottom_keyboard.rb` | The buttons at the bottom of the chat |
-| `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with categories and links, and their buttons |
+| `lib/kalavara_stash/telegram/browser.rb` | Builds the pages with domains and links, and their buttons |
 | `lib/kalavara_stash/telegram/auto_delete.rb` | Deletes temporary messages after some time |
 | `lib/kalavara_stash/telegram/button_lines.rb` | Remembers which message holds the buttons at the bottom |
 | `lib/kalavara_stash/telegram/link_actions.rb`, `lib/kalavara_stash/telegram/link_buttons.rb` | The numbers under a list, and the link that you choose with them (part of the message handler) |
@@ -395,7 +435,7 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/telegram/delete_buttons.rb` | Builds and reads the delete buttons |
 | `lib/kalavara_stash/telegram/fix_actions.rb`, `lib/kalavara_stash/telegram/fix_button.rb` | Correct a saved link (part of the message handler) |
 | `lib/kalavara_stash/telegram/sort_actions.rb` | Sorts saved links again, for `/reclassify` and for splitting a branch (part of the message handler) |
-| `lib/kalavara_stash/brain/brain.rb` | Keeps the guides and rules in memory and picks what the AI gets to see |
+| `lib/kalavara_stash/brain/brain.rb` | Keeps the guides, rules and the prompt in memory and picks what the AI gets to see |
 | `lib/kalavara_stash/brain/brain_store.rb` | Saves to and reads from the Notion database of the Stash Brain |
 | `lib/kalavara_stash/brain/brain_actions.rb` | Learns in the background, merges, moves and splits branches (part of the message handler) |
 | `lib/kalavara_stash/brain/change_buttons.rb` | Builds and reads the question about changing the tree |
@@ -405,14 +445,16 @@ Use one place at a time, otherwise revisits can arrive twice. Starting the bot l
 | `lib/kalavara_stash/revisits/revisit_schedule.rb` | Knows when a revisit must be sent |
 | `lib/kalavara_stash/revisits/revisit_scheduler.rb` | Sends the revisits, looks every 5 minutes |
 | `lib/kalavara_stash/revisits/revisit_store.rb` | Saves to and reads from the Notion database for revisits |
-| `lib/kalavara_stash/categorizer/taxonomy.rb` | Keeps the category tree in memory |
+| `lib/kalavara_stash/categorizer/taxonomy.rb` | Keeps the domain tree in memory |
 | `lib/kalavara_stash/notion/notion_database.rb` | What the Notion databases share: columns and HTTP calls |
 | `lib/kalavara_stash/notion/notion_store.rb` | Saves links to Notion and reads them |
+| `scripts/rename_notion_levels.rb`, `lib/kalavara_stash/notion/level_migration.rb` | Gives the columns of an older Notion database their new names, run once by hand |
+| `scripts/add_prompt_to_brain.rb`, `lib/kalavara_stash/brain/prompt_migration.rb` | Copies the prompt from the code into the Stash Brain, run once by hand |
 | `lib/kalavara_stash/telegram/webhook_server.rb` | Small web server for Render |
 
 ## Good to know
 
-- There is no fixed category list. The AI sees your existing categories and adds a new one only when nothing fits.
+- There is no fixed domain list. The AI sees your existing domains and adds a new one only when nothing fits.
 - When the AI cannot answer, the link is saved under `Unsorted > To Review`, so nothing gets lost.
 - Private Instagram posts cannot be read. The bot then asks you for a few words.
 - Instagram thumbnail addresses stop working after some time.

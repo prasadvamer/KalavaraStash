@@ -97,7 +97,7 @@ module KalavaraStash
       @api = FakeApi.new
       @store = FakeStore.new
       @categorizer = FakeCategorizer.new
-      @brain_store = FakeBrainStore.new(["Rule", "No tips"])
+      @brain_store = FakeBrainStore.new(["Rule", "No tips", "", :always])
       @log = StringIO.new
       @handler = new_handler
     end
@@ -191,7 +191,39 @@ module KalavaraStash
     def test_refresh_reads_the_brain
       @brain_store.add(kind: "Rule", name: "Another rule")
       say("/refresh")
-      assert_equal "Reloaded: 0 categories, 0 guides and 2 rules.", texts.last
+      assert_equal "Reloaded: 0 domains, 0 guides and 2 rules.", texts.last
+    end
+
+    def test_the_prompt_from_the_brain
+      save_link
+      assert_nil @categorizer.calls.last.fetch(:filing) # the built-in one
+
+      @brain_store.add(kind: "Prompt", name: "Filing prompt v1", guide: "My way", ticked: [:active])
+      say("/refresh")
+      assert_equal "Reloaded: 1 domains, 1 guides and 1 rules.\nPrompt: Filing prompt v1", texts.last
+      press("fix:#{PLAIN_LINK}")
+      say("it is a movie")
+      add_links(1, %w[Films Dramas])
+      say("/reclassify films")
+      press("sort:all", text: texts.last)
+      assert_equal ["My way"], @categorizer.calls.drop(1).map { |call| call[:filing] }.uniq
+
+      @brain_store.add(kind: "Prompt", name: "v2", guide: "Other", ticked: [:active])
+      say("/refresh")
+      assert_includes texts.last, "more than one prompt"
+      assert_includes @log.string, "WARN"
+      save_link
+      assert_nil @categorizer.calls.last[:filing]
+    end
+
+    def test_the_last_prompt_stays_when_notion_fails
+      @brain_store.add(kind: "Prompt", name: "v1", guide: "My way", ticked: [:active])
+      @handler = new_handler
+      @brain_store.define_singleton_method(:all) { raise BrainStore::Error, "down" }
+      say("/refresh")
+      assert_equal "Notion problem: down", texts.last
+      save_link
+      assert_equal "My way", @categorizer.calls.last[:filing]
     end
 
     # --- Fix ---
@@ -217,7 +249,7 @@ module KalavaraStash
       assert_equal 'For links like "The Film" (now Movies > Thrillers): this is about the movie', rules.last
       assert_equal "Movies > Thrillers", @categorizer.guide_calls.last[:branch]
 
-      say("/categories") # Videos had one link, so it is gone
+      say("/domains") # Videos had one link, so it is gone
       labels = @api.sent.last.dig(:reply_markup, :inline_keyboard).flatten.map { |button| button[:text] }
       assert_equal ["Films (1)", "Movies (2)"], labels
 
@@ -307,7 +339,7 @@ module KalavaraStash
 
       press("change:yes", text: question[:text]) # pressed twice
       assert_equal 1, @store.moves.size
-      assert_equal "The categories have changed since I asked this.", @api.edited.last[:text]
+      assert_equal "The domains have changed since I asked this.", @api.edited.last[:text]
     end
 
     def test_move_a_deeper_branch
@@ -324,11 +356,15 @@ module KalavaraStash
       assert_empty @store.moves
       assert_equal 'Keep the branch "Films" as it is: do not merge it into "Movies".', rules.last
       assert suggest("Movies", "Films")[:text].start_with?("Saved:") # not asked again
+
+      @handler = new_handler # after a restart the rule says it
+      [%w[Films Movies], %w[Movies Films]].each { |from, to| assert suggest(from, to)[:text].start_with?("Saved:") }
+      assert suggest("Films", "Movies > Old")[:text].start_with?("💡")
     end
 
     def test_useless_suggestions_are_ignored
       [[nil, nil], ["Unknown", "Movies"], ["Films", "films"], ["Films", ""], ["Films", "Unsorted"],
-       ["Films", "Films > Old"], ["Films", "A > B > C > D"]].each do |from, to| # inside itself, too deep
+       ["Films", "Films > Old"], ["Films", "A > B > C > D > E"]].each do |from, to| # inside itself, too deep
         assert suggest(from, to)[:text].start_with?("Saved:"), [from, to].inspect
       end
       [["Movies > Thrillers", %w[Old New]], ["Unknown", %w[A B]], [nil, nil]].each do |branch, groups| # only 1 link, ...
@@ -384,7 +420,7 @@ module KalavaraStash
       assert_equal 6, @categorizer.calls.size # the link in Agents has its place
       assert_equal ["AI > Agents", "AI > Courses Books", "AI", "AI", "AI", "AI", "AI > Agents"], paths.first(7)
       assert_equal [:path], @store.updates.last.keys
-      assert_equal "✅ Done, 6 links.\n• 2 moved\n• 4 already in the right place\nSee the new tree with /categories.", texts.last
+      assert_equal "✅ Done, 6 links.\n• 2 moved\n• 4 already in the right place\nSee the new tree with /domains.", texts.last
       assert_equal 4, @taxonomy.direct(["AI"])
     end
 
@@ -423,7 +459,7 @@ module KalavaraStash
       assert_equal %w[Movies Movies Music], paths
 
       say("/reclassify Cooking")
-      assert_equal "No category \"Cooking\". Send /categories to see all.", texts.last
+      assert_equal "No domain \"Cooking\". Send /domains to see all.", texts.last
     end
 
     def test_reclassify_no

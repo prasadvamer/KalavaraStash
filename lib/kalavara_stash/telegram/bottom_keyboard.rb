@@ -5,8 +5,11 @@ module KalavaraStash
   # The buttons that always stay at the bottom of the chat. Pressing one sends its
   # text to the bot like a normal message.
   module BottomKeyboard
-    PAGES = %w[recent categories search].freeze
-    NAMES_PER_ROW = 3
+    # The pages at the start, and the one at the end. Each one does the same as the command with
+    # this name.
+    FIRST_PAGES = %w[recent revisits domains search].freeze
+    PAGES = [*FIRST_PAGES, "ai"].freeze
+    PER_ROW = 3 # with more, a phone cuts the labels
     # The button that chooses between all links, the ones to do and the done ones. It shows the
     # current choice, and a tap goes to the next one: { choice => [its text, the next choice] }
     # "u" and "w" are the same as "seen" in Browser.
@@ -56,17 +59,18 @@ module KalavaraStash
     end
 
     # whose: the current choice of this user, a user id or nil for all
-    # group: a key of GROUPS, or nil to leave out the button
+    # group: a key of GROUPS, or nil without revisits: then this button and "revisits" are left out
     def self.markup(users:, whose:, group: nil)
       all = mark(all_label(users), whose.nil?)
       people = names(users).map { |label, id| mark(label, id == whose || (users.two? && whose.nil?)) }
-      group = [*(Texts["keyboard.#{GROUPS.fetch(group).first}"] if group)]
-      rows = [PAGES.map { |page| Texts["keyboard.#{page}"] }]
-      rows += if !users.tailored? then [[all, mark(Texts["keyboard.mine"], !whose.nil?), *group]]
-              elsif users.two? then [[*people, *group]]
-              else [[all, *group], *people.each_slice(NAMES_PER_ROW)]
-              end
-      { keyboard: rows.map { |row| row.map { |label| { text: label } } },
+      pages = group ? FIRST_PAGES : FIRST_PAGES - ["revisits"]
+      choices = if !users.tailored? then [all, mark(Texts["keyboard.mine"], !whose.nil?)]
+                elsif users.two? then people
+                else [all, *people]
+                end
+      last = [*(GROUPS.fetch(group).first if group), "ai"]
+      labels = [*pages.map { |page| Texts["keyboard.#{page}"] }, *choices, *last.map { |name| Texts["keyboard.#{name}"] }]
+      { keyboard: labels.each_slice(PER_ROW).map { |row| row.map { |label| { text: label } } },
         resize_keyboard: true, is_persistent: true, input_field_placeholder: Texts["keyboard.placeholder"] }
     end
 

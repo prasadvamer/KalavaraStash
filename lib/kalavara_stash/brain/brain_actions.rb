@@ -14,9 +14,14 @@ module KalavaraStash
 
     # What we learned about links like this one. Empty without a Brain.
     def knowledge_for(info, *texts)
-      return "" unless @brain
+      @brain ? @brain.for_ai(link_words(info, *texts)) : ""
+    end
 
-      @brain.for_ai([info.title, info.description, info.site_name, info.author, *info.tags, info.text, *texts].compact.join(" "))
+    # The same, but only the rules.
+    def rules_for(info, *texts) = @brain ? @brain.rules_text(link_words(info, *texts)) : ""
+
+    def link_words(info, *texts)
+      [info.title, info.description, info.site_name, info.author, *info.tags, info.text, *texts].compact.join(" ")
     end
 
     # Writes the guide of the branch again, after the user has the answer. A problem here
@@ -35,7 +40,7 @@ module KalavaraStash
     def learn(chat_id, branch, link)
       start = Log.clock
       answer = @categorizer.rewrite_guide(branch: Taxonomy.text(branch), guide: @brain.current_guide(branch), link: link,
-                                          categories: @taxonomy.for_ai, brain: @brain.overview)
+                                          categories: @taxonomy.for_ai, brain: @brain.overview(link.values.flatten.join(" ")))
       # The branch can be gone by now: deleted, moved or merged.
       return unless @taxonomy.branch?(branch)
 
@@ -67,7 +72,7 @@ module KalavaraStash
     # the question stays until somebody answers it.
     def suggest_change(chat_id, answer)
       change = move_from(answer) || split_from(answer)
-      return unless change && @suggested.add?([change.from, change.to].sort)
+      return if change.nil? || refused?(change) || !@suggested.add?([change.from, change.to].sort)
 
       reason = answer[:reason].to_s.gsub(/\s+/, " ").strip[0, 200]
       reply(chat_id, ChangeButtons.question(change, (reason unless reason.empty?)), reply_markup: ChangeButtons.markup)
@@ -121,14 +126,24 @@ module KalavaraStash
     end
 
     def refuse_change(chat_id, message_id, change)
-      from = Taxonomy.text(change.from)
+      remember_rule(refusal(change))
+      edit(chat_id, message_id, Texts["tree.refused", branch: Taxonomy.text(change.from)], temporary: :result)
+    end
+
+    # The AI does not get every rule, so we look ourselves if the user said no before.
+    def refused?(change)
+      changes = [change]
+      changes << ChangeButtons::Change.new(:merge, change.to, change.from) if change.kind == :merge
+      changes.any? { |other| @brain.rule?(refusal(other)) }
+    end
+
+    def refusal(change)
       refused = case change.kind
                 when :split then "split it into #{change.to.join(', ')}"
                 when :merge then "merge it into \"#{Taxonomy.text(change.to)}\""
                 else "move it to \"#{Taxonomy.text(change.to)}\""
                 end
-      remember_rule("Keep the branch \"#{from}\" as it is: do not #{refused}.")
-      edit(chat_id, message_id, Texts["tree.refused", branch: from], temporary: :result)
+      "Keep the branch \"#{Taxonomy.text(change.from)}\" as it is: do not #{refused}."
     end
 
     # When Notion fails in the middle, the question stays and "Yes" moves the rest.

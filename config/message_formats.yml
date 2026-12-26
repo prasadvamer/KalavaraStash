@@ -18,7 +18,7 @@
 # Above each text: when it is shown, and a sample when the text alone does not show it.
 #
 # Not in this file: the words that people type (/recent, mine, all, "3d"), the names of
-# categories, what the bot tells the AI, the log, and messages that stop the bot at the start.
+# domains, what the bot tells the AI, the log, and messages that stop the bot at the start.
 
 # --- General -------------------------------------------------------------------------------
 
@@ -43,9 +43,11 @@ general:
   # Notion problem: Notion rejected the token. Check NOTION_TOKEN.
   notion_problem: "Notion problem: {problem}"
 
-  # When: /refresh. The guides and rules are only there with the Stash Brain.
-  # Reloaded: 12 categories, 5 guides and 3 rules.
-  refreshed: "Reloaded: {categories} categories[, {guides} guides and {rules} rules]."
+  # When: /refresh. The guides and rules are only there with the Stash Brain, and the last part
+  # only with a prompt in it. {prompt} is its name, or one of the texts in prompt.
+  # Reloaded: 12 domains, 5 guides and 3 rules.
+  # Prompt: Filing prompt v2
+  refreshed: "Reloaded: {categories} domains[, {guides} guides and {rules} rules].[\nPrompt: {prompt}]"
 
   # When: the name of a person is not known.
   # User 111
@@ -63,6 +65,13 @@ words:
   or: "or"
   ampersand: "&"
 
+# When: {prompt} in general.refreshed, when the bot cannot use a prompt from the Stash Brain.
+# Prompt: the built-in one, because no prompt in Notion is active
+prompt:
+  none_active: "the built-in one, because no prompt in Notion is active"
+  several_active: "the built-in one, because more than one prompt in Notion is active"
+  empty: "the built-in one, because the active prompt in Notion is empty"
+
 # --- Menu, /start and /help ----------------------------------------------------------------
 
 # When: in the menu button of Telegram. Start each one with an icon, the same one as in
@@ -70,7 +79,7 @@ words:
 commands:
   start: "🚀 Show buttons and help"
   recent: "🕒 Latest links"
-  categories: "🗂 Browse categories"
+  domains: "🗂 Browse domains"
   search: "🔍 Search saved links"
   revisits: "⏰ Links to revisit"
   todo: "👀 Links to do"
@@ -95,7 +104,7 @@ help:
   message: |
     {title}
 
-    Send me a link (Instagram, YouTube or any website) or a text, and I will categorise it and save it to Notion. You can add a short note in the same message as a link.
+    Send me a link (Instagram, YouTube or any website) or a text, and I will find the right domain for it and save it to Notion. You can add a short note in the same message as a link.
 
     You can revisit a link later: choose a day under the "Saved" message, or write "revisit 3d" next to the link or text. I send it to you at 10:00 (Japan time), and again at 18:00 if you did not press Done.
 
@@ -104,29 +113,31 @@ help:
     Everything below works for links and for texts.
 
     Use the buttons at the bottom:
-    🕒 Recent - the latest links
-    🗂 Categories - tap through the category tree to the links
+    🕒 Recent - the latest links[
+    {revisits}]
+    🗂 Domains - tap through the domain tree to the links
     🔍 Search - I ask for a word
     {choice} ● marks your choice.[
     {groups}]
+    🤖 AI - do the AI, web search and Notion work
 
     You can also type commands. They open the same pages:
-    🗂 /categories - all categories
-    🗂 /categories Food - open one category, or a deeper one: /categories AI Agents
+    🗂 /domains - all domains
+    🗂 /domains Food - open one domain, or a deeper one: /domains AI Agents
     🕒 /recent - the latest links
-    🔍 /search <word> - search titles, notes, categories and tags
+    🔍 /search <word> - search titles, notes, domains and tags
     ⏰ /revisits - the links you want to revisit
-    👀 /todo - links you did not mark as done yet, by category: /todo Movies
+    👀 /todo - links you did not mark as done yet, by domain: /todo Movies
     ✅ /done - links you marked as done
     🗑 /delete - reply with this to a "Saved" message to delete that link
-    🔁 /reclassify - sort saved links again, all or one category: /reclassify Food
-    🔄 /refresh - reload categories after you edit Notion
+    🔁 /reclassify - sort saved links again, all or one domain: /reclassify Food
+    🔄 /refresh - reload domains after you edit Notion
     🤖 /ai - do the AI, web search and Notion work, and how much is used
     🆔 /myid - your Telegram user id
     ❓ /help - this message
 
-    Add "mine", "{all}" or @Name to /categories, /recent, /search, /todo and /done to choose whose links you see:
-    /categories Food mine
+    Add "mine", "{all}" or @Name to /domains, /recent, /search, /todo and /done to choose whose links you see:
+    /domains Food mine
     /search pasta @{name}
 
     Under a list, tap the number of a link to see what you can do with it:
@@ -148,15 +159,19 @@ help:
   choice_two: "{names} - tap a name to turn their links on or off. With both off, you see both."
   choice_more: "{names} - whose links you see."
 
+  # When: {revisits} in help.message, only when revisits are set up.
+  # ⏰ Revisits - the links you want to revisit
+  revisits: "{button} - the links you want to revisit"
+
   # When: {groups} in help.message, only when revisits are set up. The values are the labels of
   # the button.
   # 👁 All - tap it for only 👀 To do, tap again for only ✅ Done.
   groups: "{all} - tap it for only {to_do}, tap again for only {done}."
 
   # When: {sharing} in help.message. The second one is for tailored mode.
-  # You and Person B share the same categories.
-  sharing: "Everyone shares the same categories."
-  sharing_tailored: "{names} share the same categories."
+  # You and Person B share the same domains.
+  sharing: "Everyone shares the same domains."
+  sharing_tailored: "{names} share the same domains."
   you: "You"
 
   # When: {name} and {other} in help.message, without tailored mode.
@@ -169,8 +184,10 @@ help:
 # the next message of the bot, so see old_keyboard below before you change one.
 keyboard:
   recent: "🕒 Recent"
-  categories: "🗂 Categories"
+  revisits: "⏰ Revisits" # only when revisits are set up
+  domains: "🗂 Domains"
   search: "🔍 Search"
+  ai: "🤖 AI"
   all: "👥 All"
   mine: "👤 Mine"
 
@@ -210,10 +227,15 @@ keyboard:
 old_keyboard:
   recent: |
     🕒 Recent
-  categories: |
+  revisits: |
+    ⏰ Revisits
+  domains: |
     🗂 Categories
+    🗂 Domains
   search: |
     🔍 Search
+  ai: |
+    🤖 AI
   # This button is gone, but a phone may still show it.
   help: |
     ❓ Help
@@ -277,8 +299,8 @@ saved:
   revisit_failed: "(I could not set the revisit. Please choose a day below.)"
 
   # When: {summary} when the AI did not work. {problem} is one of the texts in ai_errors.
-  # Could not reach Claude. Saved without a category.
-  without_ai: "{problem} Saved without a category."
+  # Could not reach Claude. Saved without a domain.
+  without_ai: "{problem} Saved without a domain."
 
   # When: the bot cannot read a page. Keep {url}: the bot reads it from here again.
   # What is this about? Send a few words.
@@ -338,7 +360,7 @@ delete:
   # When: /delete, but not as a reply to a "Saved" message.
   how: "Reply with /delete to one of my \"Saved\" messages. For older links, tap the number under /recent or /search, then 🗑 Delete."
 
-# --- Lists of links and categories ---------------------------------------------------------
+# --- Lists of links and domains ---------------------------------------------------------
 
 lists:
   # When: the first line of every list. {group} is keyboard.to_do or keyboard.done
@@ -350,7 +372,7 @@ lists:
   # Results for "pasta"
   # Only in Technology > AI
   latest: "Latest links"
-  categories: "Categories"
+  categories: "Domains"
   search: "Results for \"{word}\""
   only_in: "Only in {category}"
 
@@ -410,7 +432,7 @@ lists:
     {heading}: nothing done here yet.
     These are only links that you marked as done. To see every link, choose {all} at the bottom.
 
-  # When: a page with buttons for categories.
+  # When: a page with buttons for domains.
   choose: |
     {heading}
     Tap one to open it.
@@ -421,13 +443,21 @@ lists:
   # When: the Search button, or /search without a word.
   ask_word: "What should I search for?"
 
-  # When: /categories with a name that does not exist. The categories are shown below it.
-  # No sub-category "Soups" in Recipes.
-  no_category: "No category \"{name}\"."
-  no_sub_category: "No sub-category \"{name}\" in {category}."
+  # When: /domains with a name that does not exist. The domains are shown below it.
+  # No sub-domain "Soups" in Recipes.
+  no_category: "No domain \"{name}\"."
+  no_sub_category: "No {level} \"{name}\" in {category}."
 
-  # When: a button of an old list. {button} is the Categories button at the bottom.
+  # When: a button of an old list. {button} is the Domains button at the bottom.
   old_menu: "This menu is old. Tap {button} again. If that does not help, send /refresh."
+
+# When: {level} in lists.no_sub_category. The levels of the tree below a domain.
+# No area "Soups" in Recipes > Breakfasts.
+levels:
+  sub_domain: "sub-domain"
+  area: "area"
+  division: "division"
+  focus: "focus"
 
 # The buttons under the lists. Telegram cuts long ones.
 list_buttons:
@@ -439,7 +469,7 @@ list_buttons:
 
   back: "◀ Back"
   next: "Next ▶"
-  to_categories: "⬅ Categories"
+  to_categories: "⬅ Domains"
   # ⬅ Recipes
   up: "⬅ {name}"
 
@@ -558,7 +588,7 @@ dates:
   # In /ai, when the free requests start again: 9:00 JST
   reset: "%-H:%M JST"
 
-# --- Changing the category tree ------------------------------------------------------------
+# --- Changing the domain tree ------------------------------------------------------------
 
 # When: the bot suggests to change the tree. Keep the first line and the values: the bot reads
 # them from the message when somebody presses "Yes".
@@ -594,11 +624,11 @@ tree:
   refused: "OK, \"{branch}\" stays as it is."
 
   # When: the button of an old question.
-  old_question: "The categories have changed since I asked this."
+  old_question: "The domains have changed since I asked this."
 
 sort:
   # When: /reclassify. Keep the first two lines and {branch}: the bot reads it from here again.
-  # {branch} is a category, or the word in "everything" below.
+  # {branch} is a domain, or the word in "everything" below.
   ask: |
     🔁 Sort saved links again?
     Branch: {branch}
@@ -617,7 +647,7 @@ sort:
 
   # When: /reclassify cannot start.
   busy: "I am still sorting links. Please wait until that is done."
-  no_category: "No category \"{name}\". Send /categories to see all."
+  no_category: "No domain \"{name}\". Send /domains to see all."
   no_links: "There are no links to sort."
 
   # When: while it works. {title} is one of the two titles.
@@ -632,11 +662,11 @@ sort:
   # ✅ Done, 12 links.
   # • 9 moved
   # • 3 already in the right place
-  # See the new tree with /categories.
+  # See the new tree with /domains.
   result: |
     ✅ Done, {count} links.[
     {details}]
-    See the new tree with /categories.
+    See the new tree with /domains.
 
   # When: it stopped early. {problem} is one of the texts in ai_errors or notion_errors.
   result_stopped: |
@@ -644,7 +674,7 @@ sort:
     {details}]
     {problem}
     Send /reclassify later and choose "not sorted yet" for the rest.
-    See the new tree with /categories.
+    See the new tree with /domains.
   moved: "• {count} moved"
   same: "• {count} already in the right place"
   gone: "• {count} deleted in the meantime"

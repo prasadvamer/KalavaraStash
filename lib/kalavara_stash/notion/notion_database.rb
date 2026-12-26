@@ -74,7 +74,7 @@ module KalavaraStash
 
     def add_missing_columns
       columns = self.class::COLUMNS
-      existing = request(:get, "/data_sources/#{@data_source_id}")["properties"].transform_values { |p| p["type"] }
+      existing = existing_columns
 
       wrong = columns.select { |name, type| existing[name] && existing[name] != type }
       raise Error, "Wrong column type, please change: #{wrong.map { |n, t| "#{n} -> #{t}" }.join(', ')}" if wrong.any?
@@ -85,6 +85,11 @@ module KalavaraStash
 
       request(:patch, "/data_sources/#{@data_source_id}",
               properties: missing.to_h { |name, type| [name, { type => column_settings(name) }] })
+    end
+
+    # { name => type }, read once at the start
+    def existing_columns
+      @existing_columns ||= request(:get, "/data_sources/#{@data_source_id}")["properties"].transform_values { |p| p["type"] }
     end
 
     # Most columns need no settings.

@@ -1,5 +1,5 @@
 module KalavaraStash
-  # The category tree, kept in memory. A place in the tree is a path of 1 to 4 names:
+  # The domain tree, kept in memory. A place in the tree is a path of 1 to 5 names:
   #   ["Technology", "AI", "Agents"]
   #
   # There is no fixed list. It is loaded from Notion and grows when links are saved.
@@ -7,7 +7,7 @@ module KalavaraStash
   # We only store how many links are directly at each path, the rest follows from that. Two
   # threads use this class, so the Hash is never changed, only replaced by a new one.
   class Taxonomy
-    MAX_LEVELS = 4
+    MAX_LEVELS = 5 # Domain, Sub-Domain, Area, Division, Focus
     SEPARATOR = " > ".freeze
 
     # Used when the AI could not classify a link. The AI never sees this category.

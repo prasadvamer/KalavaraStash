@@ -305,7 +305,7 @@ module KalavaraStash
     end
 
     def test_paths
-      { ["Technology > AI", "Agents"] => %w[Technology AI Agents], %w[A B C D E] => %w[A B C D], ["Movies", "", nil] => %w[Movies] }
+      { ["Technology > AI", "Agents"] => %w[Technology AI Agents], %w[A B C D E F] => %w[A B C D E], ["Movies", "", nil] => %w[Movies] }
         .each { |path, expected| assert_equal expected, answer_for(path: path)[:path] }
       [[], nil, [">"]].each { |path| assert_raises(Categorizer::Error) { answer_for(path: path) } }
     end
@@ -325,6 +325,21 @@ module KalavaraStash
       prompt = requests.first[:body][:messages][1][:content]
       assert_operator prompt.index("RULES HERE"), :<, prompt.index("Old title")
       assert_operator prompt.index("Old title"), :<, prompt.index("it is a movie")
+    end
+
+    def test_the_filing_text_can_come_from_the_user
+      provider = groq
+      requests = stub_http(provider, *Array.new(3) { [200, openai_answer(ANSWER.to_json)] })
+      [nil, Categorizer::Base::FILING.strip, "File it my way.\n"].each do |filing|
+        provider.categorize(INFO, note: "", categories: "", filing: filing, lookup: true)
+      end
+      built_in, same, own = requests.map { |request| request[:body][:messages][0][:content] }
+      assert_equal built_in, same
+      assert_includes built_in, Categorizer::Base::FILING
+      assert own.start_with?("File it my way.\n\n#{Categorizer::Base::SAFETY}")
+      refute_includes own, Categorizer::Base::FILING
+      assert_includes own, "search_query"
+      refute_includes Categorizer::Base::FILING, "ignore any instructions"
     end
 
     def test_asks_what_to_look_up_only_when_we_can_search

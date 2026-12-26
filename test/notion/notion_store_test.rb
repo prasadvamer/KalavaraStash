@@ -33,7 +33,7 @@ module KalavaraStash
     def page(title, saved_by: nil, id: nil, levels: {})
       { "id" => "page-1", "in_trash" => false, "parent" => { "data_source_id" => "ds" }, "properties" => {
         "Name" => { "title" => [{ "plain_text" => title }] }, "URL" => { "url" => "https://example.com" },
-        "Category" => { "select" => { "name" => "Food" } }, "Sub-category" => { "select" => nil }, **levels,
+        "Domain" => { "select" => { "name" => "Food" } }, "Sub-Domain" => { "select" => nil }, **levels,
         "Saved by" => { "select" => saved_by && { "name" => saved_by } },
         "Saved by ID" => { "rich_text" => id ? [{ "plain_text" => id }] : [] }
       } }
@@ -75,35 +75,35 @@ module KalavaraStash
 
     def test_old_links_belong_to_the_owner
       @store.in_branch(%w[Food Soups], user_id: OWNER)
-      assert_equal({ and: [{ property: "Category", select: { equals: "Food" } },
-                           { property: "Sub-category", select: { equals: "Soups" } }, OWNER_FILTER] }, last_body[:filter])
+      assert_equal({ and: [{ property: "Domain", select: { equals: "Food" } },
+                           { property: "Sub-Domain", select: { equals: "Soups" } }, OWNER_FILTER] }, last_body[:filter])
 
       @store.answers = [{ "results" => [page("Old"), page("New", saved_by: "PersonB", id: "222")] }]
       assert_equal [OWNER, FRIEND], @store.latest.map(&:saved_by_id)
     end
 
-    # The answer of Notion with the names of all categories, topics and tags.
+    # The answer of Notion with the names of all domains, topics and tags.
     def names(**columns)
       { "properties" => columns.to_h { |column, names| [column.to_s, { NotionStore::COLUMNS[column.to_s] => { "options" => names.map { |name| { "name" => name } } } }] } }
     end
 
-    def test_search_finds_the_names_of_categories_topics_and_tags
-      @store.answers = [names("Category": %w[Movies Food], "Sub-category": ["Old movies"], "Level 3": %w[MOVIES], "Level 4": ["Movies A"],
+    def test_search_finds_the_names_of_domains_topics_and_tags
+      @store.answers = [names("Domain": %w[Movies Food], "Sub-Domain": ["Old movies"], "Area": %w[MOVIES], "Division": ["Movies A"],
                               "Topics": ["Heist", "Heist movies"], "Tags": %w[movies movie])]
       @store.search("movies")
-      assert_equal [{ property: "Category", "select" => { equals: "Movies" } },
-                    { property: "Sub-category", "select" => { equals: "Old movies" } },
-                    { property: "Level 3", "select" => { equals: "MOVIES" } },
-                    { property: "Level 4", "select" => { equals: "Movies A" } },
+      assert_equal [{ property: "Domain", "select" => { equals: "Movies" } },
+                    { property: "Sub-Domain", "select" => { equals: "Old movies" } },
+                    { property: "Area", "select" => { equals: "MOVIES" } },
+                    { property: "Division", "select" => { equals: "Movies A" } },
                     { property: "Topics", "multi_select" => { contains: "Heist movies" } },
                     { property: "Tags", "multi_select" => { contains: "movies" } }], last_body[:filter][:and].first[:or].drop(4)
     end
 
     def test_a_search_with_very_many_tags_stays_short
-      @store.answers = [names("Category": ["Tags"], "Tags": Array.new(200) { |number| "tag #{number}" })]
+      @store.answers = [names("Domain": ["Tags"], "Tags": Array.new(200) { |number| "tag #{number}" })]
       @store.search("tag")
       found = last_body[:filter][:and].first[:or].drop(4)
-      assert_equal [NotionStore::MAX_SEARCHED_OPTIONS, "Category"], [found.size, found.first[:property]]
+      assert_equal [NotionStore::MAX_SEARCHED_OPTIONS, "Domain"], [found.size, found.first[:property]]
     end
 
     def test_search_in_the_links_of_one_person
@@ -124,15 +124,15 @@ module KalavaraStash
 
     def test_links_directly_in_a_branch
       @store.in_branch(%w[Food Soups], only: true)
-      assert_equal({ property: "Level 3", select: { is_empty: true } }, last_body[:filter][:and].last)
-      @store.in_branch(%w[A B C D], only: true)
-      assert_equal %w[A B C D], last_body[:filter][:and].map { |condition| condition[:select][:equals] }
+      assert_equal({ property: "Area", select: { is_empty: true } }, last_body[:filter][:and].last)
+      @store.in_branch(%w[A B C D E], only: true)
+      assert_equal %w[A B C D E], last_body[:filter][:and].map { |condition| condition[:select][:equals] }
     end
 
     def test_path_of_old_and_new_rows
-      deep = { "Sub-category" => { "select" => { "name" => "Soups" } }, "Level 3" => { "select" => { "name" => "Hot" } },
+      deep = { "Sub-Domain" => { "select" => { "name" => "Soups" } }, "Area" => { "select" => { "name" => "Hot" } },
                "Path" => { "rich_text" => [{ "plain_text" => "Food > Soups > Hot" }] } }
-      gap = { "Level 3" => { "select" => { "name" => "Hot" } } } # edited by hand
+      gap = { "Area" => { "select" => { "name" => "Hot" } } } # edited by hand
       @store.answers = [{ "results" => [page("Old"), page("New", levels: deep), page("Gap", levels: gap)] }]
       assert_equal [[["Food"], false], [%w[Food Soups Hot], true], [["Food"], false]], @store.all.map { |item| [item.path, item.has_path] }
     end
@@ -183,8 +183,8 @@ module KalavaraStash
       assert_equal({ number: 2025 }, properties["Year"])
       assert_equal({ select: { name: "Watch" } }, properties["Action"])
       assert_equal({ rich_text: [{ text: { content: "Genre: Crime\nLength: 2 h" } }] }, properties["Key facts"])
-      assert_equal({ select: { name: "Thrillers" } }, properties["Sub-category"])
-      assert_equal [{ select: nil }, { select: nil }], properties.values_at("Level 3", "Level 4")
+      assert_equal({ select: { name: "Thrillers" } }, properties["Sub-Domain"])
+      assert_equal [{ select: nil }] * 3, properties.values_at("Area", "Division", "Focus")
       assert_equal({ rich_text: [{ text: { content: "Movies > Thrillers" } }] }, properties["Path"])
       assert_empty properties.keys & ["URL", "Note", "Saved by", "Saved by ID", "Platform", "Thumbnail"]
       assert_empty properties.keys - NotionStore::COLUMNS.keys
@@ -199,10 +199,10 @@ module KalavaraStash
     end
 
     def test_move_branch_moves_every_page_with_its_deeper_levels
-      soups = { "Sub-category" => { "select" => { "name" => "Soups" } } }
+      soups = { "Sub-Domain" => { "select" => { "name" => "Soups" } } }
       @store.answers = [{ "results" => [page("A")], "has_more" => true, "next_cursor" => "c" }, { "results" => [page("B", levels: soups)] }]
       @store.move_branch(["Food"], %w[Home Cooking])
-      assert_equal({ and: [{ property: "Category", select: { equals: "Food" } }] }, @store.requests.first[:body][:filter])
+      assert_equal({ and: [{ property: "Domain", select: { equals: "Food" } }] }, @store.requests.first[:body][:filter])
       paths = @store.requests.last(2).map { |request| request[:body][:properties]["Path"][:rich_text][0][:text][:content] }
       assert_equal ["Home > Cooking", "Home > Cooking > Soups"], paths
     end
@@ -238,6 +238,15 @@ module KalavaraStash
       @store.connect
       assert_equal :patch, @store.requests.last[:method]
       assert_equal({ "Saved by" => { "select" => {} }, "Saved by ID" => { "rich_text" => {} } }, last_body[:properties])
+    end
+
+    # Otherwise the bot would add empty columns next to them.
+    def test_connect_stops_at_the_old_names_of_the_levels
+      old = NotionStore::COLUMNS.except(*NotionStore::LEVELS).merge(NotionStore::OLD_LEVELS.transform_values { "select" })
+      @store.answers = [{ "data_sources" => [{ "id" => "ds" }] }, { "properties" => old.transform_values { |type| { "type" => type } } }]
+      error = assert_raises(NotionStore::Error) { @store.connect }
+      assert_includes error.message, "scripts/rename_notion_levels.rb"
+      refute(@store.requests.any? { |request| request[:method] == :patch })
     end
   end
 end

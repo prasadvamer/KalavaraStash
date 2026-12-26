@@ -355,7 +355,7 @@ module KalavaraStash
     def test_deleting_the_last_link_of_a_branch_shows_the_categories
       save_link
       def @store.in_branch(*, **) = @items
-      say("/categories Recipes Breakfast")
+      say("/domains Recipes Breakfast")
       tap("1️⃣")
       tap("🗑 Delete", @api.edited)
       tap("Yes, delete", @api.edited)
@@ -490,6 +490,19 @@ module KalavaraStash
 
     # --- /revisits ---
 
+    def test_the_button_for_revisits
+      due_revisit
+      say("/help")
+      assert_equal [["🕒 Recent", "⏰ Revisits", "🗂 Domains"], ["🔍 Search", "● 👥 All", "○ 👤 Mine"], ["👁 All", "🤖 AI"]], bottom_rows
+      assert_includes last_text, "\n⏰ Revisits - the links you want to revisit\n🗂 Domains - "
+      say("/revisits")
+      list = @api.sent.last
+      say("⏰ Revisits")
+      assert_equal list, @api.sent.last
+      assert_includes last_text, "1️⃣ Appam"
+      assert_empty @store.saved
+    end
+
     def test_list
       say("/revisits")
       assert_equal "You have no links to revisit.", last_text
@@ -558,7 +571,7 @@ module KalavaraStash
       due = save_link["1 week"]
       press(due)
       say("/todo")
-      assert_includes last_text, "👀 To do: Categories"
+      assert_includes last_text, "👀 To do: Domains"
       assert_equal ["Recipes (1)"], buttons(@api.sent.last).keys
 
       press("r:done:-:#{@revisits.rows.first.id}")
@@ -575,7 +588,10 @@ module KalavaraStash
 
     # --- The button for all links, the ones to do and the done ones ---
 
-    def bottom_row = @api.sent.last[:reply_markup][:keyboard][1].map { |button| button[:text] }
+    def bottom_rows = @api.sent.last[:reply_markup][:keyboard].map { |row| row.map { |button| button[:text] } }
+
+    # Everything behind the search button
+    def after_search = bottom_rows.flatten.drop_while { |label| label != "🔍 Search" }.drop(1)
 
     # Two links: "Appam" is done, "Dune" is not.
     def one_done_link
@@ -591,15 +607,15 @@ module KalavaraStash
     def test_each_tap_goes_to_the_next_group
       one_done_link
       say("/start")
-      assert_equal ["● 👥 All", "○ 👤 Mine", "👁 All"], bottom_row
+      assert_equal ["● 👥 All", "○ 👤 Mine", "👁 All", "🤖 AI"], after_search
       [["👁 All", "👀 Now showing only links to do.", "👀 To do", %w[Dune]],
        ["👁 All", "👀 Now showing only links to do.", "👀 To do", %w[Dune]], # two quick taps are like one
        ["👀 To do", "✅ Now showing only links that are done.", "✅ Done", %w[Appam]],
        ["✅ Done", "👁 Now showing all links, to do and done.", "👁 All", %w[Appam Dune]]].each do |label, answer, next_label, titles|
         say(label)
         assert_equal answer, last_text
-        assert_equal next_label, bottom_row.last
-        ["🕒 Recent", "/recent", "/search a", "/categories Recipes Breakfast"].each do |list|
+        assert_equal next_label, after_search[-2]
+        ["🕒 Recent", "/recent", "/search a", "/domains Recipes Breakfast"].each do |list|
           say(list)
           expected = list.include?("search") ? titles & %w[Appam] : titles
           assert_equal expected, listed, "#{next_label}, #{list}"
@@ -614,8 +630,8 @@ module KalavaraStash
       say("🔍 Search")
       say("a")
       assert_equal %w[Appam], listed
-      say("🗂 Categories")
-      assert_includes last_text, "✅ Done: Categories"
+      say("🗂 Domains")
+      assert_includes last_text, "✅ Done: Domains"
       assert_includes buttons(@api.sent.last), "Recipes (1)"
     end
 
@@ -632,7 +648,7 @@ module KalavaraStash
       one_done_link
       say("👁 All")
       say("/help", from: FRIEND)
-      assert_equal "👁 All", bottom_row.last
+      assert_equal "👁 All", after_search[-2]
       say("🕒 Recent", from: FRIEND)
       assert_equal %w[Appam Dune], listed
     end
@@ -644,17 +660,18 @@ module KalavaraStash
 
     def test_the_place_of_the_button_in_tailored_mode
       names = { ME => "Person A", FRIEND => "Person B", 4 => "Person C" }
-      { 2 => ["● 👤 Person A", "● 👤 Person B", "👁 All"], 3 => ["● 👥 All of us", "👁 All"] }.each do |count, row|
+      { 2 => ["● 👤 Person A", "● 👤 Person B", "👁 All", "🤖 AI"],
+        3 => ["● 👥 All of us", "○ 👤 Person A", "○ 👤 Person B", "○ 👤 Person C", "👁 All", "🤖 AI"] }.each do |count, row|
         users = Users.new(allowed_ids: names.keys.first(count), names: names.first(count).to_h, tailored: true)
         @handler.instance_variable_set(:@users, users)
         say("/start")
-        assert_equal row, bottom_row
+        assert_equal row, after_search
       end
     end
 
     def test_the_older_names_of_the_commands_still_work
       one_done_link
-      { "/unwatched" => "/todo", "/watched" => "/done" }.each do |old, new|
+      { "/categories" => "/domains", "/unwatched" => "/todo", "/watched" => "/done" }.each do |old, new|
         ["", " Recipes Breakfast", " mine"].each do |names|
           say(new + names)
           answer = @api.sent.last
@@ -726,7 +743,8 @@ module KalavaraStash
       say("👀 To do") # from an older keyboard
       assert_equal "Revisits are not set up yet. Add NOTION_REVISITS_DB_ID (see the README).", last_text
       say("/help")
-      assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_row
+      assert_equal ["● 👥 All", "○ 👤 Mine", "🤖 AI"], after_search
+      refute_includes last_text, "⏰ Revisits"
       refute_includes last_text, "👁"
     end
   end

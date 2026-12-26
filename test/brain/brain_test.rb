@@ -16,11 +16,12 @@ module KalavaraStash
     def test_full_guides_only_for_the_categories_that_fit
       brain = new_brain(["Category", "Movies", "Films and series.\nTypes: Thrillers, Dramas"],
                         ["Category", "Recipes", "Food to cook.\nTypes: Breakfasts"],
-                        ["Rule", "Anime belongs to Movies"])
+                        ["Rule", "Anime belongs to Movies"], ["Rule", "Tea is a drink"])
       text = brain.for_ai("A new thriller, one of the best movies. Thrillers!")
       assert_includes text, "- Movies: Films and series."
       assert_includes text, "- Recipes: Food to cook."
       assert_includes text, "- Anime belongs to Movies"
+      refute_includes text, "Tea is a drink"
       assert_includes text, "Types: Thrillers"
       refute_includes text, "Types: Breakfasts"
     end
@@ -31,6 +32,58 @@ module KalavaraStash
       names = brain.for_ai("tea").scan(/^guide of (\S+)/).flatten
       assert_equal 3, names.size
       assert_equal "Tea", names.first # a word in the name counts more
+    end
+
+    def sent_rules(brain, text) = brain.rules_text(text).scan(/^- (.+)/).flatten
+
+    def test_at_most_ten_rules_that_fit_best
+      brain = new_brain(["Rule", "Green tea from Japan"], *(1..15).map { |n| ["Rule", "Tea rule #{n}"] }, ["Rule", "Coffee"])
+      assert_equal ["Green tea from Japan", *(7..15).map { |n| "Tea rule #{n}" }], sent_rules(brain, "green tea")
+      assert_equal "", brain.rules_text("a car")
+    end
+
+    def test_rules_with_always_are_for_every_link
+      brain = new_brain(*(1..12).map { |n| ["Rule", "Always #{n}", "", :always] }, ["Rule", "Tea"])
+      assert_equal (3..12).map { |n| "Always #{n}" }, sent_rules(brain, "a car")
+      assert_equal 11, sent_rules(brain, "tea").size
+      assert_includes brain.report.last.last, "12 rules"
+    end
+
+    def test_the_same_rule_goes_only_once
+      brain = new_brain(["Rule", "Tea is a drink"], ["Rule", "Tea is food"], ["Rule", "tea  is a Drink"])
+      assert_equal ["Tea is food", "tea  is a Drink"], sent_rules(brain, "tea") # the later one counts
+      brain = new_brain(["Rule", "No tips", "", :always], ["Rule", "No tips"])
+      assert_equal ["No tips"], sent_rules(brain, "a car")
+    end
+
+    def test_two_capital_letters_are_a_word
+      brain = new_brain(["Rule", "AI goes to Technology"], ["Rule", "What is it"])
+      assert_equal ["AI goes to Technology"], sent_rules(brain, "New AI model, IS it good?")
+      assert_empty sent_rules(brain, "ai")
+    end
+
+    def test_at_most_twenty_short_guides
+      rows = (1..25).map { |n| ["Category", "Branch#{n}", "about #{n == 25 ? 'tea' : 'cars'}"] }
+      names = new_brain(*rows).overview("tea").scan(/^- (\S+):/).flatten
+      assert_equal [*(1..19).map { |n| "Branch#{n}" }, "Branch25"], names
+    end
+
+    def test_the_active_prompt
+      brain = new_brain(["Prompt", "v1", "old"], ["Prompt", "v2", "new", :active])
+      assert_equal ["new", "v2"], [brain.filing_prompt, brain.prompt_name]
+      assert_equal "", brain.for_ai("new") # it is not a guide or a rule
+      assert_equal %i[info info], brain.report.map(&:first)
+    end
+
+    def test_the_built_in_prompt_when_there_is_no_good_one
+      { [["Prompt", "v1", "a"]] => "no prompt", [["Prompt", "v1", " \n", :active]] => "is empty",
+        [["Prompt", "v1", "a", :active], ["Prompt", "v2", "b", :active]] => "more than one" }.each do |rows, reason|
+        brain = new_brain(*rows)
+        assert_nil brain.filing_prompt
+        assert_includes brain.prompt_name, reason
+        assert_includes brain.report, [:warn, "Brain: prompt: #{brain.prompt_name}"]
+      end
+      assert_equal [nil, nil], [new_brain.filing_prompt, new_brain.prompt_name]
     end
 
     def test_malayalam_words
@@ -57,11 +110,11 @@ module KalavaraStash
     end
 
     def test_the_ai_sees_no_guides_of_branches_that_are_gone
-      store = FakeBrainStore.new(["Category", "Old > Branch", "about tea"], ["Rule", "No tips"])
+      store = FakeBrainStore.new(["Category", "Old > Branch", "about tea"], ["Rule", "No tea tips"])
       brain = Brain.new(store: store, taxonomy: Taxonomy.new([%w[Drinks Tea]])).tap(&:reload)
       text = brain.for_ai("tea")
       refute_includes text, "about tea"
-      assert_includes text, "No tips"
+      assert_includes text, "No tea tips"
     end
 
     def test_move_and_merge

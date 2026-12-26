@@ -52,19 +52,19 @@ module KalavaraStash
 
     def test_from_categories_to_links_and_back
       view = @browser.categories(user_id: nil, viewer: ME)
-      assert_equal "Categories (everyone)\nTap one to open it.", view.text
+      assert_equal "Domains (everyone)\nTap one to open it.", view.text
       assert_equal [["Recipes (2)", "Travel (1)"]], labels(view)
 
       view = tap(view, "Recipes (2)")
-      assert_equal [["All (2)"], ["Curries (1)", "Desserts (1)"], ["⬅ Categories"]], labels(view)
+      assert_equal [["All (2)"], ["Curries (1)", "Desserts (1)"], ["⬅ Domains"]], labels(view)
 
       links = tap(view, "Desserts (1)")
       assert_equal "Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\nRecipes > Desserts\nhttps://example.com", links.text
-      assert_equal [["1️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(links)
+      assert_equal [["1️⃣"], ["⬅ Recipes", "⬅ Domains"]], labels(links)
 
       assert_includes tap(view, "All (2)").text, "2️⃣ Sambar — PersonB"
       assert_equal view, tap(links, "⬅ Recipes")
-      assert_includes tap(links, "⬅ Categories").text, "Categories (everyone)"
+      assert_includes tap(links, "⬅ Domains").text, "Domains (everyone)"
     end
 
     def test_level_by_level
@@ -73,7 +73,7 @@ module KalavaraStash
       @browser = new_browser
       ai = tap(tap(@browser.categories(user_id: nil, viewer: ME), "Technology (3)"), "AI (3)")
       assert_equal "Technology > AI (everyone)\nTap one to open it.", ai.text
-      assert_equal [["All (3)"], ["Agents (2)", "Only here (1)"], ["⬅ Technology", "⬅ Categories"]], labels(ai)
+      assert_equal [["All (3)"], ["Agents (2)", "Only here (1)"], ["⬅ Technology", "⬅ Domains"]], labels(ai)
 
       only = tap(ai, "Only here (1)")
       assert only.text.start_with?("Only in Technology > AI (everyone)\n\n1️⃣ C — PersonA\nTechnology > AI\n")
@@ -87,7 +87,7 @@ module KalavaraStash
       assert_equal ai, tap(agents, "⬅ AI")
 
       mine = open_for(FRIEND, tap(ai, "All (3)"), "1️⃣") # only the links of PersonB
-      assert_equal [["Agents (1)"], ["⬅ Technology", "⬅ Categories"]], labels(tap(mine, "⬅ AI"))
+      assert_equal [["Agents (1)"], ["⬅ Technology", "⬅ Domains"]], labels(tap(mine, "⬅ AI"))
     end
 
     # The same list, but only with the links of one person.
@@ -105,13 +105,13 @@ module KalavaraStash
       friend = @browser.links(["Recipes"], user_id: FRIEND, viewer: ME)
       assert_equal "Recipes (only PersonB)", friend.text.lines.first.chomp
       refute_includes friend.text, "Payasam"
-      assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Categories")) # counts of PersonB
+      assert_equal [["Recipes (1)", "Travel (1)"]], labels(tap(friend, "⬅ Domains")) # counts of PersonB
     end
 
     def test_lists_have_only_numbers_and_no_people
       views = [@browser.recent(user_id: nil, viewer: ME), @browser.search("a", user_id: nil, viewer: ME)]
       views.each { |view| assert_equal [["1️⃣", "2️⃣", "3️⃣"]], labels(view) } # also for the links of others
-      assert_equal [["1️⃣", "2️⃣"], ["⬅ Recipes", "⬅ Categories"]], labels(@browser.links(["Recipes"], user_id: nil, viewer: ME))
+      assert_equal [["1️⃣", "2️⃣"], ["⬅ Recipes", "⬅ Domains"]], labels(@browser.links(["Recipes"], user_id: nil, viewer: ME))
     end
 
     def test_old_person_buttons_still_work
@@ -124,7 +124,7 @@ module KalavaraStash
       @users = Users.new(allowed_ids: [ME, FRIEND], names: { ME => "Person A", FRIEND => "Person B" }, tailored: true)
       @users.learn([NotionStore::Item.new(saved_by: "Old user", saved_by_id: 333)])
       @browser = new_browser
-      assert_equal "Categories (Person A & Person B)\nTap one to open it.", @browser.categories(user_id: nil, viewer: ME).text
+      assert_equal "Domains (Person A & Person B)\nTap one to open it.", @browser.categories(user_id: nil, viewer: ME).text
 
       view = @browser.search("a", user_id: nil, viewer: ME)
       assert_equal "Results for \"a\" (Person A & Person B)", view.text.lines.first.chomp
@@ -224,13 +224,13 @@ module KalavaraStash
       assert_equal [["Movies (4)", "Recipes (1)"]], labels(@browser.categories(user_id: nil, viewer: ME))
 
       unwatched = @browser.categories(user_id: nil, viewer: ME, seen: "u")
-      assert_equal "👀 To do: Categories (everyone)\nTap one to open it.", unwatched.text
+      assert_equal "👀 To do: Domains (everyone)\nTap one to open it.", unwatched.text
       assert_equal [["All (4)"], ["Movies (3)", "Recipes (1)"]], labels(unwatched)
       assert_equal ["Heat", "Alien", "Best of 2026", "Appam"], titles(tap(unwatched, "All (4)"))
 
       movies = tap(unwatched, "Movies (3)")
-      assert_equal [["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["Only here (1)"], ["⬅ Categories"]], labels(movies)
-      assert_equal unwatched, tap(movies, "⬅ Categories")
+      assert_equal [["All (3)"], ["Crime (1)", "Sci-Fi (1)"], ["Only here (1)"], ["⬅ Domains"]], labels(movies)
+      assert_equal unwatched, tap(movies, "⬅ Domains")
       assert_equal ["Heat", "Alien", "Best of 2026"], titles(tap(movies, "All (3)"))
       assert_equal ["Best of 2026"], titles(tap(movies, "Only here (1)"))
       scifi = tap(movies, "Sci-Fi (1)")
@@ -252,7 +252,7 @@ module KalavaraStash
       with_revisits
       @revisits.update_status("r1", "Pending")
       empty = @browser.categories(user_id: nil, viewer: ME, seen: "w")
-      assert_equal "✅ Done: Categories (everyone): nothing done here yet.\nThese are only links that you marked as done. " \
+      assert_equal "✅ Done: Domains (everyone): nothing done here yet.\nThese are only links that you marked as done. " \
                    "To see every link, choose 👁 All at the bottom.", empty.text
       assert_empty labels(empty)
     end
@@ -295,15 +295,15 @@ module KalavaraStash
       { "u" => 10, "w" => 2 }.each do |seen, count|
         categories = @browser.categories(user_id: nil, viewer: ME, seen: seen)
         all = tap(categories, "All (#{count})")
-        assert_equal ["⬅ Categories"], labels(all).last
-        assert_equal categories, tap(all, "⬅ Categories")
+        assert_equal ["⬅ Domains"], labels(all).last
+        assert_equal categories, tap(all, "⬅ Domains")
         # The page that comes back after a tap on a number
         number = all.rows.first.first[:callback_data]
         assert_equal all, @browser.open(LinkButtons.parse(number).last, viewer: ME, text: all.text)
         second = @browser.open("every.#{seen}:0:1", viewer: ME, text: nil)
-        assert_equal ["⬅ Categories"], labels(second).last
+        assert_equal ["⬅ Domains"], labels(second).last
       end
-      refute_includes labels(@browser.recent(user_id: nil, viewer: ME, seen: "u")).flatten, "⬅ Categories"
+      refute_includes labels(@browser.recent(user_id: nil, viewer: ME, seen: "u")).flatten, "⬅ Domains"
     end
 
     # "All" is only there when it shows more than the one button below it.
@@ -329,11 +329,11 @@ module KalavaraStash
       assert_equal ["All (4)", "Movies (3)", "Recipes (1)"], page.(seen: "u")
     end
 
-    # Opens everything that can be reached from the categories, down to the 4th level.
+    # Opens everything that can be reached from the categories, down to the 5th level.
     def test_every_page_behind_the_categories_has_a_way_back
       with_revisits
-      deep = %w[Tech AI Agents Tools]
-      paths = [["Movies"], *(1..4).map { |size| deep.first(size) }]
+      deep = %w[Tech AI Agents Tools Skills]
+      paths = [["Movies"], *(1..5).map { |size| deep.first(size) }]
       @store.items = paths.flat_map { |path| [path] * 12 }.map.with_index(1) do |path, number|
         NotionStore::Item.new(id: format("%032x", number), title: "Link #{number}", url: "https://example.com", path: path, saved_by_id: ME)
       end
@@ -345,7 +345,7 @@ module KalavaraStash
         opened = {}
         until waiting.empty?
           data, view = waiting.shift
-          assert_equal start, tap(view, "⬅ Categories", browser: browser), "#{data} #{seen}" unless data.start_with?("cats")
+          assert_equal start, tap(view, "⬅ Domains", browser: browser), "#{data} #{seen}" unless data.start_with?("cats")
           view.rows.flatten.each do |button|
             assert_operator button[:callback_data].bytesize, :<=, 64
             next if button[:callback_data].start_with?("i:") || opened[button[:callback_data]]
@@ -356,13 +356,13 @@ module KalavaraStash
         end
         assert_operator opened.size, :>, 15 if person != FRIEND
       end
-      assert_equal ["⬅ Agents", "⬅ Categories"], labels(browser.links(deep, user_id: nil, viewer: ME)).last
+      assert_equal ["⬅ Tools", "⬅ Domains"], labels(browser.links(deep, user_id: nil, viewer: ME)).last
     end
 
     # The buttons "👀 Unwatched" and "✅ Watched" under older messages
     def test_old_group_buttons_still_work
       with_revisits
-      { "new.u:0:0" => "👀 To do: Latest links", "cats.w:0:0" => "✅ Done: Categories", "new:0:0" => "Latest links" }.each do |data, heading|
+      { "new.u:0:0" => "👀 To do: Latest links", "cats.w:0:0" => "✅ Done: Domains", "new:0:0" => "Latest links" }.each do |data, heading|
         assert @browser.open(data, viewer: ME, text: nil).text.start_with?(heading), data
       end
     end
@@ -434,7 +434,7 @@ module KalavaraStash
 
     def test_unwatched_needs_revisits
       view = @browser.open("cats.u:0:0", viewer: ME, text: nil) # an old button
-      assert_equal "Categories (everyone)\nTap one to open it.", view.text
+      assert_equal "Domains (everyone)\nTap one to open it.", view.text
     end
 
     def test_old_buttons
@@ -447,9 +447,9 @@ module KalavaraStash
     def test_button_data_fits_with_long_names_and_ids
       name = "മലയാളം പാചകം " * 7
       id = 9_999_999_999_999_999
-      @store.items = Array.new(11) { item("Link", name, [name] * 3, id) }
+      @store.items = Array.new(11) { item("Link", name, [name] * 4, id) }
       browser = Browser.new(store: @store, taxonomy: Taxonomy.from_items(@store.items), users: @users, revisits: FakeRevisits.new)
-      view = browser.links([name] * 4, user_id: id, viewer: id, page: 99, seen: "u")
+      view = browser.links([name] * 5, user_id: id, viewer: id, page: 99, seen: "u")
       view.rows.flatten.each { |button| assert_operator button[:callback_data].bytesize, :<=, 64 }
     end
   end

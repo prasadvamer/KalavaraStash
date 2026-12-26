@@ -41,7 +41,7 @@ module KalavaraStash
       reply(chat_id, Texts["sort.ask", branch: branch, count: items.size, minutes: minutes], reply_markup: sort_buttons(items.size, old), temporary: :list)
     end
 
-    # old: links that were never sorted into the tree with 4 levels
+    # old: links that were never sorted into the tree with more than 2 levels
     def sort_buttons(all, old)
       rows = [[sort_button(Texts["sort.all_button", count: all], "all"), sort_button(Texts["sort.no_button"], "no")]]
       rows.unshift([sort_button(Texts["sort.rest_button", count: old], "new")]) if old.positive? && old < all
@@ -79,7 +79,7 @@ module KalavaraStash
 
     def sort_again(item, tree)
       info, note = info_for(item)
-      result = @categorizer.categorize(info, note: note, categories: tree.for_ai, brain: @brain ? @brain.rules_text : "")
+      result = @categorizer.categorize(info, note: note, categories: tree.for_ai, brain: rules_for(info, note), filing: @brain&.filing_prompt)
       path = place_for(tree.resolve(result[:path]))
       # A link that the AI never saw has no good title and summary yet.
       fields = item.category == Taxonomy::UNSORTED ? MessageHandler::ANSWER_FIELDS : DETAILS
@@ -132,7 +132,7 @@ module KalavaraStash
       wish = "Keep it in \"#{place}\", but one level deeper, in the one of these groups that fits: #{groups.join(', ')}. " \
              "If none fits, leave it directly in \"#{place}\"."
       info, note = info_for(item)
-      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai,
+      result = @categorizer.categorize(info, note: note, categories: @taxonomy.for_ai, filing: @brain&.filing_prompt,
                                              correction: { text: wish, saved_as: { title: item.title, path: place } })
       group = groups.find { |name| result[:path].any? { |other| Taxonomy.same?(name, other) } }
       return :same unless group

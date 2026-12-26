@@ -1,6 +1,6 @@
 # KalavaraStash: Setup guide (മലയാളം)
 
-Telegram-ൽ ഒരു link അല്ലെങ്കിൽ text അയച്ചാൽ അത് എന്തിനെക്കുറിച്ചാണെന്ന് മനസ്സിലാക്കി, category കണ്ടെത്തി, Notion-ൽ save ചെയ്യുന്ന bot ആണ് KalavaraStash.
+Telegram-ൽ ഒരു link അല്ലെങ്കിൽ text അയച്ചാൽ അത് എന്തിനെക്കുറിച്ചാണെന്ന് മനസ്സിലാക്കി, domain കണ്ടെത്തി, Notion-ൽ save ചെയ്യുന്ന bot ആണ് KalavaraStash.
 
 നിങ്ങളുടെ computer-ൽ Docker മാത്രം മതി. Ruby-യും gems-ഉം Docker container-ന്റെ ഉള്ളിലാണ് പ്രവർത്തിക്കുന്നത്, computer-ൽ install ചെയ്യുന്നില്ല.
 
@@ -14,7 +14,7 @@ Telegram-ൽ ഒരു link അല്ലെങ്കിൽ text അയച്ച�
 
 ## 2. AI തിരഞ്ഞെടുത്ത് key എടുക്കുക
 
-Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്നത് ഒരു AI ആണ്. താഴെയുള്ള നാലിൽ **ഒരെണ്ണം മാത്രം** മതി. പിന്നീട് എപ്പോൾ വേണമെങ്കിലും മാറ്റാം.
+Link ഏത് domain ആണെന്ന് കണ്ടെത്തുന്നത് ഒരു AI ആണ്. താഴെയുള്ള നാലിൽ **ഒരെണ്ണം മാത്രം** മതി. പിന്നീട് എപ്പോൾ വേണമെങ്കിലും മാറ്റാം.
 
 | `AI_PROVIDER` | ചെലവ് | Limit |
 |---|---|---|
@@ -53,7 +53,7 @@ Link ഏത് category ആണെന്ന് കണ്ടെത്തുന്�
 2. API keys എന്ന ഭാഗത്ത് പുതിയ key ഉണ്ടാക്കി copy ചെയ്യുക. ഇതാണ് `ANTHROPIC_API_KEY`.
 3. Billing എന്ന ഭാഗത്ത് credit ചേർക്കുക. Claude-ന്റെ chat subscription-ഉം API-യും വേറെയാണ്. API-ക്ക് പ്രത്യേകം പണം അടയ്ക്കണം.
 
-**Privacy:** Link, അതിന്റെ title, caption അല്ലെങ്കിൽ page text, നിങ്ങൾ save ചെയ്യുന്ന text, നിങ്ങളുടെ note, categories-ന്റെ പേരുകൾ എന്നിവയാണ് AI-യിലേക്ക് അയയ്ക്കുന്നത്. Gemini free tier-ൽ ഈ content Google-ന് അവരുടെ products മെച്ചപ്പെടുത്താൻ ഉപയോഗിക്കാം. OpenRouter-ൽ ഇത് model നടത്തുന്ന company-യെ ആശ്രയിച്ചിരിക്കും. Private ആയ കാര്യങ്ങൾ note-ൽ എഴുതാതിരിക്കുക.
+**Privacy:** Link, അതിന്റെ title, caption അല്ലെങ്കിൽ page text, നിങ്ങൾ save ചെയ്യുന്ന text, നിങ്ങളുടെ note, domains-ന്റെ പേരുകൾ എന്നിവയാണ് AI-യിലേക്ക് അയയ്ക്കുന്നത്. Gemini free tier-ൽ ഈ content Google-ന് അവരുടെ products മെച്ചപ്പെടുത്താൻ ഉപയോഗിക്കാം. OpenRouter-ൽ ഇത് model നടത്തുന്ന company-യെ ആശ്രയിച്ചിരിക്കും. Private ആയ കാര്യങ്ങൾ note-ൽ എഴുതാതിരിക്കുക.
 
 ## 3. Notion തയ്യാറാക്കുക
 
@@ -99,7 +99,7 @@ docker compose up
 
 ### ഒരു friend-നെ ചേർക്കാൻ
 
-ഒരേ bot പലർക്കും ഉപയോഗിക്കാം. എല്ലാവരുടെയും links ഒരേ Notion database-ലാണ് save ആകുന്നത്, categories-ഉം എല്ലാവർക്കും ഒന്നുതന്നെ. ആര് save ചെയ്തു എന്നത് `Saved by` എന്ന column-ൽ കാണാം. ചേർക്കുന്ന എല്ലാവർക്കും എല്ലാ links-ഉം കാണാൻ കഴിയും.
+ഒരേ bot പലർക്കും ഉപയോഗിക്കാം. എല്ലാവരുടെയും links ഒരേ Notion database-ലാണ് save ആകുന്നത്, domains-ഉം എല്ലാവർക്കും ഒന്നുതന്നെ. ആര് save ചെയ്തു എന്നത് `Saved by` എന്ന column-ൽ കാണാം. ചേർക്കുന്ന എല്ലാവർക്കും എല്ലാ links-ഉം കാണാൻ കഴിയും.
 
 1. Friend Telegram-ൽ നിങ്ങളുടെ bot തുറന്ന് `/myid` അയയ്ക്കണം. കിട്ടുന്ന number നിങ്ങൾക്ക് തരണം.
 2. ആ number `.env`-ൽ `ALLOWED_USER_IDS`-ൽ comma ഇട്ട് ചേർക്കുക. നിങ്ങളുടെ സ്വന്തം id ആദ്യം തന്നെ വയ്ക്കുക. ഉദാഹരണം: `ALLOWED_USER_IDS=123456,789012`
@@ -148,12 +148,12 @@ Computer off ആയിരിക്കുമ്പോഴും bot പ്രവ�
 Commands ഓർത്തുവയ്ക്കേണ്ട ആവശ്യമില്ല. ഒരു തവണ `/start` അയച്ചാൽ ഈ buttons chat-ന്റെ താഴെ എപ്പോഴും കാണാം:
 
 ```
-[ 🕒 Recent ]  [ 🗂 Categories ]  [ 🔍 Search ]
+[ 🕒 Recent ]  [ 🗂 Domains ]  [ 🔍 Search ]
 [ ● 👥 All ]   [ ○ 👤 Mine ]      [ ❓ Help ]
 ```
 
 - **🕒 Recent**: ഏറ്റവും പുതിയ links
-- **🗂 Categories**: ഒരു category അമർത്തുക, പിന്നെ sub-category അമർത്തുക. അതിലെ links കാണാം.
+- **🗂 Domains**: ഒരു domain അമർത്തുക, പിന്നെ sub-domain അമർത്തുക. അതിലെ links കാണാം.
 - **🔍 Search**: ഏത് വാക്ക് തിരയണം എന്ന് bot ചോദിക്കും. അടുത്ത message ആയി ആ വാക്ക് അയയ്ക്കുക. പകരം ഒരു link അയച്ചാൽ അത് സാധാരണ പോലെ save ആകും.
 - **👥 All**, **👤 Mine**: എല്ലാവരുടെയും links വേണോ സ്വന്തം links മാത്രം മതിയോ എന്ന് തിരഞ്ഞെടുക്കാം. ഇപ്പോഴത്തെ choice-ന് മുന്നിൽ ● കാണാം. ആരുടെ links ആണ് കാണിക്കുന്നത് എന്ന് ഓരോ list-ന്റെയും മുകളിൽ ഉണ്ടാകും. Bot restart ആയാൽ വീണ്ടും എല്ലാവരുടെയും links കാണിക്കും. Bot-ന്റെ അടുത്ത message വരെ ● പഴയ സ്ഥാനത്ത് തന്നെ കണ്ടേക്കാം.
 
@@ -169,21 +169,21 @@ Telegram-ന്റെ **☰ Menu** button അമർത്തിയാൽ എല�
 
 Commands അയച്ചാലും buttons അമർത്തുമ്പോൾ കാണുന്ന അതേ pages തന്നെ വരും.
 
-- `/categories`: categories-ന്റെ buttons, എണ്ണം സഹിതം
-- `/categories Recipes`: ആ category-യിലെ sub-categories
-- `/categories Recipes Desserts`: ആ sub-category-യിലെ links
+- `/domains`: domains-ന്റെ buttons, എണ്ണം സഹിതം
+- `/domains Recipes`: ആ domain-ലെ sub-domains
+- `/domains Recipes Desserts`: ആ sub-domain-ലെ links
 - `/recent`: ഏറ്റവും പുതിയ 10 links
 - `/search appam`: ഒരു വാക്ക് തിരയാൻ
 - `/ai`: AI, web search, Notion എന്നിവ ഇപ്പോൾ പ്രവർത്തിക്കുന്നുണ്ടോ എന്നും എത്ര ഉപയോഗിച്ചു എന്നും
-- `/categories AI Agents`: കൂടുതൽ ഉള്ളിലുള്ള category-യും ഇങ്ങനെ നേരിട്ട് തുറക്കാം (4 levels വരെ)
-- `/reclassify`: save ചെയ്ത links AI വീണ്ടും തരംതിരിക്കും. തുടങ്ങുന്നതിനു മുമ്പ് bot ചോദിക്കും. ഒരു category മാത്രം മതിയെങ്കിൽ `/reclassify Technology`
-- `/refresh`: Notion-ൽ നേരിട്ട് category മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
+- `/domains AI Agents`: കൂടുതൽ ഉള്ളിലുള്ള domain-ഉം ഇങ്ങനെ നേരിട്ട് തുറക്കാം (5 levels വരെ)
+- `/reclassify`: save ചെയ്ത links AI വീണ്ടും തരംതിരിക്കും. തുടങ്ങുന്നതിനു മുമ്പ് bot ചോദിക്കും. ഒരു domain മാത്രം മതിയെങ്കിൽ `/reclassify Technology`
+- `/refresh`: Notion-ൽ നേരിട്ട് domain മാറ്റിയ ശേഷം ഇത് അയയ്ക്കുക
 
-`/categories`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. താഴെയുള്ള വാക്കുകൾ ആ ഒരു page-ന് മാത്രമേ ബാധകമാകൂ. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
+`/domains`, `/recent`, `/search` എന്നിവ സാധാരണ എല്ലാവരുടെയും links കാണിക്കും. **👤 Mine** തിരഞ്ഞെടുത്താൽ സ്വന്തം links മാത്രം കാണിക്കും. താഴെയുള്ള വാക്കുകൾ ആ ഒരു page-ന് മാത്രമേ ബാധകമാകൂ. ഓരോ link-ന്റെയും കൂടെ അത് save ചെയ്തയാളുടെ പേരും കാണാം.
 
-- സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/categories mine`, `/categories Food mine`, `/recent mine`
+- സ്വന്തം links മാത്രം കാണാൻ `mine` ചേർക്കുക: `/domains mine`, `/domains Food mine`, `/recent mine`
 - എല്ലാവരുടെയും links കാണാൻ `all` ചേർക്കുക: `/recent all`
-- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/categories Food @Person B`, `/search pasta @Person B`
+- ഒരാളുടെ links മാത്രം കാണാൻ `@Name` ചേർക്കുക: `/domains Food @Person B`, `/search pasta @Person B`
 
 ### Revisits
 
@@ -206,7 +206,7 @@ Render-ന്റെ free plan-ൽ bot sleep ആയിരിക്കുമ്പ
 
 Delete ചെയ്ത link Notion-ലെ Trash-ലേക്ക് പോകും. 30 ദിവസത്തിനുള്ളിൽ അവിടെ നിന്ന് restore ചെയ്യാം. Restore ചെയ്ത ശേഷം bot-ന് `/refresh` അയയ്ക്കുക.
 
-ഒരു category-യിലെ അവസാനത്തെ link-ഉം delete ചെയ്താൽ bot-ഉം AI-യും ആ category പിന്നെ കാണിക്കില്ല. Notion-ലെ column-ൽ ആ പേര് ഒരു option ആയി ബാക്കി കാണും. വേണ്ടെങ്കിൽ അത് അവിടെ നിന്ന് നേരിട്ട് നീക്കാം.
+ഒരു domain-ലെ അവസാനത്തെ link-ഉം delete ചെയ്താൽ bot-ഉം AI-യും ആ domain പിന്നെ കാണിക്കില്ല. Notion-ലെ column-ൽ ആ പേര് ഒരു option ആയി ബാക്കി കാണും. വേണ്ടെങ്കിൽ അത് അവിടെ നിന്ന് നേരിട്ട് നീക്കാം.
 
 ## പ്രശ്നങ്ങൾ വന്നാൽ
 
@@ -217,7 +217,7 @@ Delete ചെയ്ത link Notion-ലെ Trash-ലേക്ക് പോകു�
 | `Notion rejected the token` | `NOTION_TOKEN` ശരിയാണോ എന്നു നോക്കുക |
 | `Notion cannot find the database` | Connections-ൽ integration ചേർത്തോ എന്നു നോക്കുക (step 3) |
 | `Sorry, KalavaraStash is a private bot.` | `/myid` തരുന്ന number `ALLOWED_USER_IDS`-ൽ ചേർത്ത് bot restart ചെയ്യുക |
-| `This menu is old...` | താഴെയുള്ള **🗂 Categories** button വീണ്ടും അമർത്തുക |
+| `This menu is old...` | താഴെയുള്ള **🗂 Domains** button വീണ്ടും അമർത്തുക |
 | `I don't know @...` | Message-ൽ കാണുന്ന പേരുകളിൽ ഒന്ന് ഉപയോഗിക്കുക. പേര് മാറ്റാൻ `USER_NAMES` നോക്കുക |
 | `AI_PROVIDER=... needs a value for ...` | ആ AI-യുടെ key `.env`-ൽ ചേർക്കുക |
 | `The free limit (or rate limit) of ... is reached` | Free limit കഴിഞ്ഞു. കുറച്ചു കഴിഞ്ഞ് ശ്രമിക്കുക, അല്ലെങ്കിൽ വേറെ `AI_PROVIDER` ഉപയോഗിക്കുക |

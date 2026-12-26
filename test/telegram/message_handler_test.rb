@@ -310,7 +310,7 @@ module KalavaraStash
 
     def test_lists_and_delete_with_a_text
       @store.items = [NotionStore::Item.new(id: PAGE_ID, title: "Try cardamom", url: nil, path: ["Recipes"], saved_by_id: OWNER, note: "Try cardamom")]
-      ["/recent", "/search cardamom", "/categories recipes desserts"].each do |command|
+      ["/recent", "/search cardamom", "/domains recipes desserts"].each do |command|
         @handler.handle(incoming(command))
         assert @api.last_text.end_with?("1️⃣ Try cardamom — PersonA\nRecipes\n📝 Text"), command
       end
@@ -343,7 +343,7 @@ module KalavaraStash
     def test_lists_show_everyone_by_default_with_names
       @handler.handle(incoming("/help", from: FRIEND)) # the bot learns the name "Test"
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
-      @handler.handle(incoming("/categories recipes desserts"))
+      @handler.handle(incoming("/domains recipes desserts"))
       assert_equal [:in_branch, "Recipes", "Desserts", nil], @store.calls.last
       assert @api.last_text.start_with?("Recipes > Desserts (everyone)\n\n1️⃣ Payasam — PersonA\n")
       assert_includes @api.last_text, "2️⃣ Halwa — Test\n"
@@ -352,7 +352,7 @@ module KalavaraStash
     def test_scopes_reach_the_store
       { "/recent mine" => [:latest, FRIEND],
         "/recent" => [:latest, nil],
-        "/categories Recipes desserts @persona" => [:in_branch, "Recipes", "Desserts", OWNER],
+        "/domains Recipes desserts @persona" => [:in_branch, "Recipes", "Desserts", OWNER],
         "/search @PersonA rice pudding" => [:search, "rice pudding", OWNER] }.each do |text, call|
         @handler.handle(incoming(text, from: FRIEND))
         assert_equal call, @store.calls.last, text
@@ -361,15 +361,15 @@ module KalavaraStash
     end
 
     def test_categories_are_counted_per_person
-      @handler.handle(incoming("/categories"))
-      assert_equal "Categories (everyone)\nTap one to open it.", @api.last_text
+      @handler.handle(incoming("/domains"))
+      assert_equal "Domains (everyone)\nTap one to open it.", @api.last_text
       assert_equal ["Recipes (1)"], inline_labels
       assert_empty @store.calls
 
       @store.items = [item("A", OWNER), item("B", OWNER)]
-      @handler.handle(incoming("/categories mine"))
+      @handler.handle(incoming("/domains mine"))
       assert_equal [:all, OWNER], @store.calls.last
-      assert_equal "Categories (only mine)\nTap one to open it.", @api.last_text
+      assert_equal "Domains (only mine)\nTap one to open it.", @api.last_text
       assert_equal ["Recipes (2)"], inline_labels
     end
 
@@ -382,7 +382,7 @@ module KalavaraStash
     def test_refresh_reloads_the_categories
       @store.items = [item("A", OWNER)]
       @handler.handle(incoming("/refresh"))
-      assert_equal "Reloaded: 1 categories.", @api.last_text
+      assert_equal "Reloaded: 1 domains.", @api.last_text
     end
 
     def press(data, from: OWNER, text: "Delete?")
@@ -408,8 +408,8 @@ module KalavaraStash
       assert_equal [PLAIN_ID], @store.trashed
       assert_equal 7, @api.edited.last[:message_id]
       assert_includes @api.edited.last[:text], "30 days"
-      @handler.handle(incoming("/categories recipes")) # Desserts had one link, so it is gone
-      assert_equal ["Break Fast (1)", "⬅ Categories"], inline_labels
+      @handler.handle(incoming("/domains recipes")) # Desserts had one link, so it is gone
+      assert_equal ["Break Fast (1)", "⬅ Domains"], inline_labels
 
       press("yes:#{PLAIN_ID}") # pressed twice
       assert_equal "This link is already deleted.", @api.edited.last[:text]
@@ -467,11 +467,14 @@ module KalavaraStash
 
     def bottom_labels = @api.sent.last.dig(:reply_markup, :keyboard)&.map { |row| row.map { |button| button[:text] } }
 
+    # The second row without its last button
+    def choice_row = bottom_labels[1] - ["🤖 AI"]
+
     def say(text, **options) = @handler.handle(incoming(text, **options))
 
     def test_bottom_keyboard
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All", "○ 👤 Mine"]], bottom_labels
+      assert_equal [["🕒 Recent", "🗂 Domains", "🔍 Search"], ["● 👥 All", "○ 👤 Mine", "🤖 AI"]], bottom_labels
       markup = @api.sent.last[:reply_markup]
       assert markup[:resize_keyboard] && markup[:is_persistent]
       say("/start", from: STRANGER)
@@ -484,7 +487,7 @@ module KalavaraStash
       assert_equal [:latest, OWNER], @store.calls.last
       say("/recent all") # a typed word wins for one command
       assert_equal [:latest, nil], @store.calls.last
-      say("🗂 Categories")
+      say("🗂 Categories") # the old label, a phone may still show it
       assert_equal [:all, OWNER], @store.calls.last
       say("🕒 Recent", from: FRIEND)
       assert_equal [:latest, nil], @store.calls.last
@@ -501,17 +504,17 @@ module KalavaraStash
       mine.zip(all).each do |mine_label, all_label|
         say(mine_label)
         assert_equal "👤 Now showing only your links.", @api.last_text
-        assert_equal ["○ 👥 All", "● 👤 Mine"], bottom_labels[1]
+        assert_equal ["○ 👥 All", "● 👤 Mine"], choice_row
         say(mine_label) # it does not switch back
         assert_equal "👤 Already showing only your links.", @api.last_text
-        assert_equal ["○ 👥 All", "● 👤 Mine"], bottom_labels[1]
+        assert_equal ["○ 👥 All", "● 👤 Mine"], choice_row
 
         say(all_label)
         assert_equal "👥 Now showing everyone's links.", @api.last_text
-        assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_labels[1]
+        assert_equal ["● 👥 All", "○ 👤 Mine"], choice_row
         say(all_label)
         assert_equal "👥 Already showing everyone's links.", @api.last_text
-        assert_equal ["● 👥 All", "○ 👤 Mine"], bottom_labels[1]
+        assert_equal ["● 👥 All", "○ 👤 Mine"], choice_row
       end
     end
 
@@ -566,7 +569,7 @@ module KalavaraStash
 
     def test_tapping_through_replaces_the_message
       @store.items = [item("Payasam", OWNER)]
-      say("🗂 Categories")
+      say("🗂 Domains")
       assert_equal ["Recipes (1)"], inline_labels
       press(button_data(@api.sent.last).first)
       data = button_data(@api.edited.last)
@@ -578,7 +581,7 @@ module KalavaraStash
 
     def test_old_menu
       press("subs:00000000:0:0")
-      assert_equal "This menu is old. Tap 🗂 Categories again. If that does not help, send /refresh.", @api.last_text
+      assert_equal "This menu is old. Tap 🗂 Domains again. If that does not help, send /refresh.", @api.last_text
     end
 
     def test_pressing_the_selected_person_does_nothing
@@ -594,8 +597,8 @@ module KalavaraStash
 
     def test_commands_answer_like_the_buttons
       @store.items = [item("Payasam", OWNER), item("Halwa", FRIEND)]
-      { "/recent" => "🕒 Recent", "/categories" => "🗂 Categories",
-        "/search" => "🔍 Search", "/help" => "❓ Help", "/start" => "❓ Help" }.each do |command, label|
+      { "/recent" => "🕒 Recent", "/domains" => "🗂 Domains",
+        "/search" => "🔍 Search", "/ai" => "🤖 AI", "/help" => "❓ Help", "/start" => "❓ Help" }.each do |command, label|
         ["○ 👥 All", "○ 👤 Mine"].each do |choice| # both follow the choice of the user
           say(choice)
           assert_equal answer_to(label), answer_to(command), command
@@ -605,7 +608,7 @@ module KalavaraStash
 
     def test_a_typed_scope_opens_the_filtered_page_once
       @store.items = [item("Payasam", OWNER)]
-      { "/recent mine" => "🕒 Recent", "/categories mine" => "🗂 Categories" }
+      { "/recent mine" => "🕒 Recent", "/domains mine" => "🗂 Domains" }
         .each do |command, label|
         typed = answer_to(command)
         refute_equal typed, answer_to(label) # the next page shows everyone again
@@ -617,12 +620,12 @@ module KalavaraStash
 
     def test_categories_opens_the_same_pages_as_tapping
       @store.items = [item("Payasam", OWNER)]
-      category = button_data(answer_to("/categories mine")).first
-      typed = answer_to("/categories recipes mine")
+      category = button_data(answer_to("/domains mine")).first
+      typed = answer_to("/domains recipes mine")
       press(category)
       assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
 
-      typed = answer_to("/categories recipes desserts mine")
+      typed = answer_to("/domains recipes desserts mine")
       press(button_data(@api.edited.last).first)
       assert_equal typed.slice(:text, :reply_markup), @api.edited.last.slice(:text, :reply_markup)
     end
@@ -635,18 +638,25 @@ module KalavaraStash
     end
 
     def test_categories_with_an_unknown_name_offers_the_buttons
-      say("/categories Travel")
-      assert_equal "No category \"Travel\".\n\nCategories (everyone)\nTap one to open it.", @api.last_text
+      say("/domains Travel")
+      assert_equal "No domain \"Travel\".\n\nDomains (everyone)\nTap one to open it.", @api.last_text
       assert_equal ["Recipes (1)"], inline_labels
-      say("/categories Recipes Soups")
-      assert @api.last_text.start_with?("No sub-category \"Soups\" in Recipes.\n\nRecipes (everyone)")
-      assert_equal ["Desserts (1)", "⬅ Categories"], inline_labels
+      say("/domains Recipes Soups")
+      assert @api.last_text.start_with?("No sub-domain \"Soups\" in Recipes.\n\nRecipes (everyone)")
+      assert_equal ["Desserts (1)", "⬅ Domains"], inline_labels
+      say("/domains Recipes Desserts Cakes")
+      assert @api.last_text.start_with?("No area \"Cakes\" in Recipes > Desserts.\n\n")
+    end
+
+    def test_every_level_has_a_name
+      names = (1..5).map { |size| @handler.send(:level_below, ["A"] * size) }
+      assert_equal %w[sub-domain area division focus focus], names
     end
 
     def test_command_menu
       @handler.publish_commands
       names = @api.commands.map { |command| command[:command] }
-      assert_equal %w[ai categories delete done help myid recent reclassify refresh revisits search start todo], names.sort
+      assert_equal %w[ai delete domains done help myid recent reclassify refresh revisits search start todo], names.sort
       assert(@api.commands.all? { |command| command[:description].size.between?(1, 256) })
       names.each do |name| # the bot knows all of them
         say("/#{name}")
@@ -676,7 +686,7 @@ module KalavaraStash
     def test_without_tailored_mode_nobody_is_greeted
       say("/start")
       assert @api.last_text.start_with?("KalavaraStash\n\nSend me a link (Instagram, YouTube or any website) or a text")
-      assert_includes @api.last_text, "Everyone shares the same categories."
+      assert_includes @api.last_text, "Everyone shares the same domains."
     end
 
     def test_tailored_start_and_help_speak_to_each_person
@@ -688,7 +698,7 @@ module KalavaraStash
         assert_includes start, "👤 Person A and 👤 Person B - tap a name to turn their links on or off. With both off, you see both. ● marks your choice."
         assert_includes start, "/search pasta @#{other}\n"
         assert_includes start, "⏰ set a revisit, also for the link of #{other}."
-        assert_includes start, "You and #{other} share the same categories."
+        assert_includes start, "You and #{other} share the same domains."
         refute_match(/everyone|somebody else|PersonB|%\{/i, start)
 
         say("/help", from: id)
@@ -705,7 +715,7 @@ module KalavaraStash
     def assert_tap(label, whose, answer, row, from: OWNER)
       say(label, from: from)
       assert_equal answer, @api.last_text, label
-      assert_equal row, bottom_labels[1], label
+      assert_equal row, choice_row, label
       say("🕒 Recent", from: from)
       assert_equal [:latest, whose], @store.calls.last, label
     end
@@ -713,7 +723,7 @@ module KalavaraStash
     def test_two_buttons_show_three_states
       tailored_mode
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], BOTH_ON], bottom_labels
+      assert_equal [["🕒 Recent", "🗂 Domains", "🔍 Search"], [*BOTH_ON, "🤖 AI"]], bottom_labels
       say("🕒 Recent")
       assert_equal [:latest, nil], @store.calls.last # it starts with both
 
@@ -743,10 +753,10 @@ module KalavaraStash
       tailored_mode
       say("● 👤 Person B") # A sees only A
       say("/help", from: FRIEND)
-      assert_equal BOTH_ON, bottom_labels[1]
+      assert_equal BOTH_ON, choice_row
       assert_tap("● 👤 Person A", FRIEND, "👤 Now showing only your links.", ONLY_B, from: FRIEND)
       say("/help")
-      assert_equal ONLY_A, bottom_labels[1]
+      assert_equal ONLY_A, choice_row
     end
 
     def test_typed_words_do_not_move_the_dots
@@ -756,7 +766,7 @@ module KalavaraStash
         say(text)
         refute_equal OWNER, @store.calls.last.last, text
         say("/help")
-        assert_equal ONLY_A, bottom_labels[1], text
+        assert_equal ONLY_A, choice_row, text
       end
     end
 
@@ -809,7 +819,7 @@ module KalavaraStash
       assert_includes @api.last_text, "👥 All of us, 👤 Person A, 👤 Person B or 👤 Person C - whose links you see."
       assert_includes @api.last_text, 'Add "mine", "all" or @Name'
       assert_includes @api.last_text, "⏰ set a revisit, also for the link of Person A or Person C."
-      assert_includes @api.last_text, "You, Person A and Person C share the same categories."
+      assert_includes @api.last_text, "You, Person A and Person C share the same domains."
       refute_match(/everyone|both|somebody else|%\{/i, @api.last_text)
 
       say("/recent both")
@@ -822,11 +832,11 @@ module KalavaraStash
     def test_tailored_for_three_keyboard
       tailored_for(3)
       say("/start")
-      assert_equal [["🕒 Recent", "🗂 Categories", "🔍 Search"], ["● 👥 All of us"],
-                    ["○ 👤 Person A", "○ 👤 Person B", "○ 👤 Person C"]], bottom_labels
+      assert_equal [["🕒 Recent", "🗂 Domains", "🔍 Search"], ["● 👥 All of us", "○ 👤 Person A", "○ 👤 Person B"],
+                    ["○ 👤 Person C", "🤖 AI"]], bottom_labels
       say("○ 👤 Person C")
       assert_equal "👤 Now showing only links from Person C.", @api.last_text
-      assert_equal [["○ 👥 All of us"], ["○ 👤 Person A", "○ 👤 Person B", "● 👤 Person C"]], bottom_labels.drop(1)
+      assert_equal [["○ 👥 All of us", "○ 👤 Person A", "○ 👤 Person B"], ["● 👤 Person C", "🤖 AI"]], bottom_labels.drop(1)
       say("🕒 Recent")
       assert_equal [:latest, 4], @store.calls.last
       say("○ 👥 All of us")
@@ -835,10 +845,10 @@ module KalavaraStash
       assert_equal "👥 Already showing links from all of you.", @api.last_text
     end
 
-    def test_tailored_keyboard_has_three_names_per_row
-      tailored_for(7)
+    def test_the_keyboard_has_three_buttons_per_row
+      tailored_for(6)
       say("/start")
-      assert_equal [3, 1, 3, 3, 1], bottom_labels.map(&:size)
+      assert_equal [3, 3, 3, 2], bottom_labels.map(&:size)
     end
 
     def test_button_data_fits_the_limit_of_telegram

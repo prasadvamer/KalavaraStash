@@ -6,9 +6,9 @@ module KalavaraStash
   # Saves links and texts to a Notion database and reads them back.
   class NotionStore < NotionDatabase
     # id is the Notion page id.
-    # path is the place in the category tree, for example ["Technology", "AI"].
+    # path is the place in the domain tree, for example ["Technology", "AI"].
     # saved_by_id is a Telegram user id, saved_by the name that was stored with it.
-    # has_path: false for links from before the tree had 4 levels, when nothing moved them since.
+    # has_path: false for links from before the tree had more than 2 levels, when nothing moved them since.
     Item = Struct.new(:id, :title, :url, :path, :saved_by, :saved_by_id, :note, :summary, :has_path, keyword_init: true) do
       def category = path&.first
 
@@ -20,17 +20,20 @@ module KalavaraStash
     end
 
     # One column for each level of the tree.
-    LEVELS = ["Category", "Sub-category", "Level 3", "Level 4"].freeze
+    LEVELS = ["Domain", "Sub-Domain", "Area", "Division", "Focus"].freeze
+    # The names from before, see scripts/rename_notion_levels.rb.
+    OLD_LEVELS = { "Category" => "Domain", "Sub-category" => "Sub-Domain", "Level 3" => "Area", "Level 4" => "Division" }.freeze
 
     # Our columns and their types. "Name" is the title column of every new database.
     COLUMNS = {
       "Name" => "title",
       "URL" => "url",
-      "Category" => "select",
-      "Sub-category" => "select",
-      "Level 3" => "select",
-      "Level 4" => "select",
-      "Path" => "rich_text", # only to read: the bot uses the 4 columns above
+      "Domain" => "select",
+      "Sub-Domain" => "select",
+      "Area" => "select",
+      "Division" => "select",
+      "Focus" => "select",
+      "Path" => "rich_text", # only to read: the bot uses the 5 columns above
       "Subject" => "rich_text",
       "Topics" => "multi_select",
       "Year" => "number",
@@ -105,7 +108,7 @@ module KalavaraStash
       latest(conditions: conditions, **options)
     end
 
-    # The word can be anywhere in the texts, or in the name of a category, topic or tag.
+    # The word can be anywhere in the texts, or in the name of a domain, topic or tag.
     def search(word, **options)
       anywhere = { or: [
         { property: "Name", title: { contains: word } },
@@ -124,7 +127,18 @@ module KalavaraStash
 
     private
 
-    # Filters for every category, topic and tag with the word in its name. Notion can only
+    # New empty columns next to the old ones would hide where every saved link is.
+    def add_missing_columns
+      old = OLD_LEVELS.select { |before, now| existing_columns[before] && !existing_columns[now] }
+      if old.any?
+        raise Error, "The columns still have their old names (#{old.keys.join(', ')}). Rename them once with: " \
+                     "docker compose run --rm kalavarastash ruby scripts/rename_notion_levels.rb --apply"
+      end
+
+      super
+    end
+
+    # Filters for every domain, topic and tag with the word in its name. Notion can only
     # compare whole names there, so we look the names up first.
     def options_with(word)
       columns = request(:get, "/data_sources/#{@data_source_id}")["properties"]

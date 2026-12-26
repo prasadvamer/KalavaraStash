@@ -7,17 +7,19 @@ class FakeBrainStore
 
   def initialize(*rows)
     @rows = []
-    rows.each { |kind, name, guide| add(kind: kind, name: name, guide: guide.to_s) }
+    rows.each { |kind, name, guide, *ticked| add(kind: kind, name: name, guide: guide.to_s, ticked: ticked) }
   end
 
   def all = @rows.map(&:dup)
   def find(id) = @rows.find { |row| row.id == id }&.dup
 
-  def add(kind:, name:, guide: "")
+  # ticked: [:active] or [:always]
+  def add(kind:, name:, guide: "", ticked: [])
     raise error if error
 
     @last_id = @last_id.to_i + 1
-    @rows << KalavaraStash::BrainStore::Row.new(id: @last_id.to_s, name: name, kind: kind, guide: guide)
+    @rows << KalavaraStash::BrainStore::Row.new(id: @last_id.to_s, name: name, kind: kind, guide: guide,
+                                              **ticked.to_h { |column| [column, true] })
     @rows.last.dup
   end
 

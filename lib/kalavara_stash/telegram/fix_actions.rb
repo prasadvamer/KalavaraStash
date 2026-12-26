@@ -64,6 +64,7 @@ module KalavaraStash
       saved_as = { title: item.title, path: Taxonomy.text(item.path) }
       categorize_with_search(info, note: note, categories: @taxonomy.for_ai,
                                    brain: knowledge_for(info, item.title, item.note, correction),
+                                   filing: @brain&.filing_prompt,
                                    correction: { text: correction, saved_as: saved_as })
     end
 

@@ -95,7 +95,7 @@ begin
 rescue KalavaraStash::NotionStore::Error => e
   abort "Could not open the Notion database. #{e.message}"
 end
-logger.info("Connected to Notion: #{taxonomy.size} categories")
+logger.info("Connected to Notion: #{taxonomy.size} domains")
 
 # Revisits are optional: without their database the bot only saves links.
 if env("NOTION_REVISITS_DB_ID")
@@ -118,10 +118,14 @@ if env("NOTION_BRAIN_DB_ID")
     brain = KalavaraStash::Brain.new(store: brain_store, taxonomy: taxonomy)
     brain.reload
   rescue KalavaraStash::BrainStore::Error => e
-    abort "Could not open the Notion database for the Brain. #{e.message}"
+    # Saving links works without it, with the built-in prompt.
+    brain = nil
+    logger.error("Brain: off until the next start, could not open its Notion database. #{e.message}")
   end
+  brain&.report&.each { |level, line| logger.public_send(level, line) }
+else
+  logger.info("Brain: off (NOTION_BRAIN_DB_ID is empty)")
 end
-logger.info("Brain: #{brain ? "#{brain.guides.size} guides, #{brain.rules.size} rules" : 'off (NOTION_BRAIN_DB_ID is empty)'}")
 logger.info("Test revisit button: on, #{features.test_revisit_minutes} min (config/features.yml)") if features.test_revisit_button?
 logger.info("AI: #{categorizer.name} (#{categorizer.models.join(', ')})")
 

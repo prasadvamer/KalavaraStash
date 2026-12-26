@@ -34,7 +34,8 @@ module KalavaraStash
 
     # For the menu button of Telegram, in this order. The descriptions are in
     # config/message_formats.yml, under "commands".
-    COMMANDS = %w[start recent categories search revisits todo done delete ai reclassify refresh myid help].freeze
+    LEVELS_BELOW = %w[sub_domain area division focus].freeze # the first level is the domain
+    COMMANDS = %w[start recent domains search revisits todo done delete ai reclassify refresh myid help].freeze
 
     # { "start" => "🚀 Show buttons and help", ... }
     def self.menu = COMMANDS.to_h { |command| [command, Texts["commands.#{command}"]] }
@@ -196,7 +197,7 @@ module KalavaraStash
       reply(chat_id, Texts["general.error"], temporary: :error)
     end
 
-    # "/categories@MyBot Food" -> ["/categories", "Food"]. Returns nil for normal text.
+    # "/domains@MyBot Food" -> ["/domains", "Food"]. Returns nil for normal text.
     def parse_command(text)
       return unless text.start_with?("/")
 
@@ -211,8 +212,9 @@ module KalavaraStash
       when "/ai"
         @api.send_chat_action(chat_id: chat_id, action: "typing") # the checks need a moment
         reply(chat_id, @status.text, temporary: :result)
-      when "/categories", "/recent", "/search", "/todo", "/done" then show(chat_id, user_id, command, args)
-      when "/unwatched" then show(chat_id, user_id, "/todo", args) # the older names of these commands
+      when "/domains", "/recent", "/search", "/todo", "/done" then show(chat_id, user_id, command, args)
+      when "/categories" then show(chat_id, user_id, "/domains", args) # the older names of these commands
+      when "/unwatched" then show(chat_id, user_id, "/todo", args)
       when "/watched" then show(chat_id, user_id, "/done", args)
       when "/revisits", "/reminders" then show_revisits(chat_id, user_id)
       when "/reclassify" then ask_to_sort(chat_id, args)
@@ -221,8 +223,9 @@ module KalavaraStash
         @taxonomy.reload(items.map(&:path))
         @users.learn(items)
         @brain&.reload
-        @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} categories")
-        reply(chat_id, Texts["general.refreshed", categories: @taxonomy.size, guides: @brain&.guides&.size, rules: @brain&.rules&.size], temporary: :result)
+        @brain&.report&.each { |level, line| @logger.public_send(level, line) }
+        @logger.info("Reloaded from Notion: #{items.size} links, #{@taxonomy.size} domains")
+        reply(chat_id, Texts["general.refreshed", categories: @taxonomy.size, guides: @brain&.guides&.size, rules: @brain&.rules&.size, prompt: @brain&.prompt_name], temporary: :result)
       else reply(chat_id, Texts["general.unknown_command"], temporary: :error)
       end
     end
@@ -230,7 +233,8 @@ module KalavaraStash
     def help(user_id)
       unless @users.tailored?
         return Texts["help.message", title: Texts["help.title"], all: "all", name: Texts["help.example_name"],
-                                     other: Texts["help.somebody_else"], groups: help_groups, choice: Texts["help.choice"], sharing: Texts["help.sharing"]]
+                                     other: Texts["help.somebody_else"], groups: help_groups, revisits: help_revisits,
+                                     choice: Texts["help.choice"], sharing: Texts["help.sharing"]]
       end
 
       others = @users.other_names(user_id)
@@ -240,10 +244,12 @@ module KalavaraStash
                end
       Texts["help.message", title: Texts["help.title_tailored", names: @users.all_names], all: @users.two? ? "both" : "all",
                             name: others.first, other: Users.join(others, Texts["words.or"]), choice: choice, groups: help_groups,
-                            sharing: Texts["help.sharing_tailored", names: Users.join([Texts["help.you"], *others], Texts["words.and"])]]
+                            revisits: help_revisits, sharing: Texts["help.sharing_tailored", names: Users.join([Texts["help.you"], *others], Texts["words.and"])]]
     end
 
-    # The button that is only there with revisits.
+    # The two buttons that are only there with revisits.
+    def help_revisits = (Texts["help.revisits", button: Texts["keyboard.revisits"]] if @revisits)
+
     def help_groups
       Texts["help.groups", all: Texts["keyboard.show_all"], to_do: Texts["keyboard.to_do"], done: Texts["keyboard.done"]] if @revisits
     end
@@ -307,7 +313,7 @@ module KalavaraStash
       log_link_info(url, info, start)
       if info.empty? && note.empty?
         @early_dates[[user_id, url]] = due if due
-        @logger.debug("Nothing to categorise yet: asking for a note")
+        @logger.debug("No domain to find yet: asking for a note")
         return ask_for_note(chat_id, url)
       end
 
@@ -320,7 +326,7 @@ module KalavaraStash
       result = result.merge(title: PlainText.title(note)) unless url
       path = place_for(result[:path])
       place = Taxonomy.text(path)
-      @logger.debug("Category: #{place} (the AI wrote #{Taxonomy.text(result[:path])})") if path != result[:path]
+      @logger.debug("Domain: #{place} (the AI wrote #{Taxonomy.text(result[:path])})") if path != result[:path]
       start = Log.clock
       page_id = @store.save(**result.slice(*ANSWER_FIELDS), url: url, path: path,
                             platform: info.platform, thumbnail: info.thumbnail, note: note,
@@ -362,8 +368,8 @@ module KalavaraStash
     # When the AI has no answer we still save the link, so nothing gets lost.
     def classify(info, note)
       start = Log.clock
-      @logger.debug("Asking #{@categorizer.name} (#{@categorizer.model}), #{@taxonomy.size} known categories")
-      result = categorize_with_search(info, note: note, categories: @taxonomy.for_ai, brain: knowledge_for(info, note))
+      @logger.debug("Asking #{@categorizer.name} (#{@categorizer.model}), #{@taxonomy.size} known domains")
+      result = categorize_with_search(info, note: note, categories: @taxonomy.for_ai, brain: knowledge_for(info, note), filing: @brain&.filing_prompt)
       @logger.debug("AI answer in #{Log.since(start)}: #{Taxonomy.text(result[:path])}, " \
                     "confidence #{result[:confidence]}, title #{Log.preview(result[:title], 50)}, " \
                     "tags #{Array(result[:tags]).first(5).join(', ')}")
@@ -467,7 +473,7 @@ module KalavaraStash
       view ? show_page(chat_id, view, message_id: query.message.message_id) : reply(chat_id, old_menu, temporary: :error)
     end
 
-    def old_menu = Texts["lists.old_menu", button: Texts["keyboard.categories"]]
+    def old_menu = Texts["lists.old_menu", button: Texts["keyboard.domains"]]
 
     # /delete as a reply to a "Saved" message.
     def ask_to_delete_reply(chat_id, message)
@@ -536,7 +542,7 @@ module KalavaraStash
       whose, args = Scope.parse(args, users: @users, user_id: user_id, default: chosen_scope(user_id))
       options = { user_id: whose, viewer: user_id, seen: chosen_seen(user_id) }
       case command
-      when "/categories" then categories(chat_id, args, options)
+      when "/domains" then categories(chat_id, args, options)
       when "/todo", "/done"
         return reply(chat_id, Texts["revisits.not_set_up"], temporary: :error) unless @revisits
 
@@ -548,7 +554,7 @@ module KalavaraStash
 
     # A button at the bottom of the chat. page: see BottomKeyboard.page
     def press_bottom_button(chat_id, user_id, page)
-      page == "help" ? reply(chat_id, help(user_id), temporary: :list) : show(chat_id, user_id, "/#{page}", "")
+      run_command(chat_id, user_id, "/#{page}", "")
     end
 
     # whose: a user id, or nil for all
@@ -590,9 +596,12 @@ module KalavaraStash
       path, rest = @taxonomy.split_query(args)
       return show_page(chat_id, @browser.categories(**options), note: Texts["lists.no_category", name: args]) unless path
 
-      note = Texts["lists.no_sub_category", name: rest, category: Taxonomy.text(path)] unless rest.empty?
+      note = Texts["lists.no_sub_category", level: level_below(path), name: rest, category: Taxonomy.text(path)] unless rest.empty?
       show_page(chat_id, @browser.branch(path, **options), note: note)
     end
+
+    # What the next level below this branch is called. The last one has nothing below it.
+    def level_below(path) = Texts["levels.#{LEVELS_BELOW[path.size - 1] || LEVELS_BELOW.last}"]
 
     def search(chat_id, word, options)
       if word.empty?
